@@ -1,0 +1,140 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="1600" height="1250" viewBox="0 0 1600 1250">
+  <title>tomos icon set</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0.85" y2="1">
+      <stop offset="0" stop-color="#04070d"/>
+      <stop offset="0.55" stop-color="#050d18"/>
+      <stop offset="1" stop-color="#020509"/>
+    </linearGradient>
+    <radialGradient id="bloom" cx="0.5" cy="0.35" r="0.65">
+      <stop offset="0" stop-color="#0b6ea8" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#020509" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="rule" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#25ddff"/>
+      <stop offset="1" stop-color="#25ddff" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1600" height="1250" fill="url(#bg)"/>
+  <rect width="1600" height="1250" fill="url(#bloom)"/>
+
+  <text x="100" y="120" font-family="DejaVu Sans Mono" font-size="64" letter-spacing="10" fill="#eafeff">tomos</text>
+  <text x="100" y="162" font-family="DejaVu Sans Mono" font-size="22" letter-spacing="6" fill="#3ea8cc">CUSTOM ICON SET · 1.0 NEON</text>
+  <rect x="100" y="188" width="560" height="2" fill="url(#rule)"/>
+
+  <g font-family="DejaVu Sans Mono" text-anchor="middle">
+    <g>
+      <rect x="80" y="230" width="220" height="220" rx="18" fill="#04101b" stroke="#0e2c40" stroke-width="2"/>
+      <image xlink:href="tomos-installer.svg" x="100" y="250" width="180" height="180"/>
+      <text x="190" y="496" font-size="24" letter-spacing="4" fill="#eafeff">installer</text>
+      <text x="190" y="526" font-size="16" letter-spacing="2" fill="#2b7f9e">install to disk</text>
+    </g>
+    <g>
+      <rect x="325" y="230" width="220" height="220" rx="18" fill="#04101b" stroke="#0e2c40" stroke-width="2"/>
+      <image xlink:href="tomos-terminal.svg" x="345" y="250" width="180" height="180"/>
+      <text x="435" y="496" font-size="24" letter-spacing="4" fill="#eafeff">terminal</text>
+      <text x="435" y="526" font-size="16" letter-spacing="2" fill="#2b7f9e">shell session</text>
+    </g>
+    <g>
+      <rect x="570" y="230" width="220" height="220" rx="18" fill="#04101b" stroke="#0e2c40" stroke-width="2"/>
+      <image xlink:href="tomos-files.svg" x="590" y="250" width="180" height="180"/>
+      <text x="680" y="496" font-size="24" letter-spacing="4" fill="#eafeff">files</text>
+      <text x="680" y="526" font-size="16" letter-spacing="2" fill="#2b7f9e">home + volumes</text>
+    </g>
+    <g>
+      <rect x="815" y="230" width="220" height="220" rx="18" fill="#04101b" stroke="#0e2c40" stroke-width="2"/>
+      <image xlink:href="tomos-browser.svg" x="835" y="250" width="180" height="180"/>
+      <text x="925" y="496" font-size="24" letter-spacing="4" fill="#eafeff">browser</text>
+      <text x="925" y="526" font-size="16" letter-spacing="2" fill="#2b7f9e">web</text>
+    </g>
+    <g>
+      <rect x="1060" y="230" width="220" height="220" rx="18" fill="#04101b" stroke="#0e2c40" stroke-width="2"/>
+      <image xlink:href="tomos-settings.svg" x="1080" y="250" width="180" height="180"/>
+      <text x="1170" y="496" font-size="24" letter-spacing="4" fill="#eafeff">settings</text>
+      <text x="1170" y="526" font-size="16" letter-spacing="2" fill="#2b7f9e">system + shell</text>
+    </g>
+    <g>
+      <rect x="1305" y="230" width="220" height="220" rx="18" fill="#04101b" stroke="#0e2c40" stroke-width="2"/>
+      <image xlink:href="tomos-editor.svg" x="1325" y="250" width="180" height="180"/>
+      <text x="1415" y="496" font-size="24" letter-spacing="4" fill="#eafeff">editor</text>
+      <text x="1415" y="526" font-size="16" letter-spacing="2" fill="#2b7f9e">documents</text>
+    </g>
+
+    <g>
+      <rect x="80" y="550" width="220" height="220" rx="18" fill="#04101b" stroke="#0e2c40" stroke-width="2"/>
+      <image xlink:href="tomos-video.svg" x="100" y="570" width="180" height="180"/>
+      <text x="190" y="816" font-size="24" letter-spacing="4" fill="#eafeff">video</text>
+      <text x="190" y="846" font-size="16" letter-spacing="2" fill="#2b7f9e">film + media</text>
+    </g>
+    <g>
+      <rect x="325" y="550" width="220" height="220" rx="18" fill="#04101b" stroke="#0e2c40" stroke-width="2"/>
+      <image xlink:href="tomos-images.svg" x="345" y="570" width="180" height="180"/>
+      <text x="435" y="816" font-size="24" letter-spacing="4" fill="#eafeff">images</text>
+      <text x="435" y="846" font-size="16" letter-spacing="2" fill="#2b7f9e">photos</text>
+    </g>
+    <g>
+      <rect x="570" y="550" width="220" height="220" rx="18" fill="#04101b" stroke="#0e2c40" stroke-width="2"/>
+      <image xlink:href="tomos-archive.svg" x="590" y="570" width="180" height="180"/>
+      <text x="680" y="816" font-size="24" letter-spacing="4" fill="#eafeff">archive</text>
+      <text x="680" y="846" font-size="16" letter-spacing="2" fill="#2b7f9e">packs + extraction</text>
+    </g>
+    <g>
+      <rect x="815" y="550" width="220" height="220" rx="18" fill="#04101b" stroke="#0e2c40" stroke-width="2"/>
+      <image xlink:href="tomos-reader.svg" x="835" y="570" width="180" height="180"/>
+      <text x="925" y="816" font-size="24" letter-spacing="4" fill="#eafeff">reader</text>
+      <text x="925" y="846" font-size="16" letter-spacing="2" fill="#2b7f9e">pdf + pages</text>
+    </g>
+    <g>
+      <rect x="1060" y="550" width="220" height="220" rx="18" fill="#04101b" stroke="#0e2c40" stroke-width="2"/>
+      <image xlink:href="tomos-audio.svg" x="1080" y="570" width="180" height="180"/>
+      <text x="1170" y="816" font-size="24" letter-spacing="4" fill="#eafeff">audio</text>
+      <text x="1170" y="846" font-size="16" letter-spacing="2" fill="#2b7f9e">volume + mixing</text>
+    </g>
+    <g>
+      <rect x="1305" y="550" width="220" height="220" rx="18" fill="#04101b" stroke="#0e2c40" stroke-width="2"/>
+      <image xlink:href="tomos-bluetooth.svg" x="1325" y="570" width="180" height="180"/>
+      <text x="1415" y="816" font-size="24" letter-spacing="4" fill="#eafeff">bluetooth</text>
+      <text x="1415" y="846" font-size="16" letter-spacing="2" fill="#2b7f9e">wireless devices</text>
+    </g>
+
+    <g>
+      <rect x="80" y="870" width="220" height="220" rx="18" fill="#04101b" stroke="#0e2c40" stroke-width="2"/>
+      <image xlink:href="tomos-disks.svg" x="100" y="890" width="180" height="180"/>
+      <text x="190" y="1136" font-size="24" letter-spacing="4" fill="#eafeff">disks</text>
+      <text x="190" y="1166" font-size="16" letter-spacing="2" fill="#2b7f9e">partitions + images</text>
+    </g>
+    <g>
+      <rect x="325" y="870" width="220" height="220" rx="18" fill="#04101b" stroke="#0e2c40" stroke-width="2"/>
+      <image xlink:href="tomos-passwords.svg" x="345" y="890" width="180" height="180"/>
+      <text x="435" y="1136" font-size="24" letter-spacing="4" fill="#eafeff">passwords</text>
+      <text x="435" y="1166" font-size="16" letter-spacing="2" fill="#2b7f9e">keys + secrets</text>
+    </g>
+    <g>
+      <rect x="570" y="870" width="220" height="220" rx="18" fill="#04101b" stroke="#0e2c40" stroke-width="2"/>
+      <image xlink:href="tomos-vms.svg" x="590" y="890" width="180" height="180"/>
+      <text x="680" y="1136" font-size="24" letter-spacing="4" fill="#eafeff">vms</text>
+      <text x="680" y="1166" font-size="16" letter-spacing="2" fill="#2b7f9e">machines + qemu</text>
+    </g>
+    <g>
+      <rect x="815" y="870" width="220" height="220" rx="18" fill="#04101b" stroke="#0e2c40" stroke-width="2"/>
+      <image xlink:href="tomos-monitor.svg" x="835" y="890" width="180" height="180"/>
+      <text x="925" y="1136" font-size="24" letter-spacing="4" fill="#eafeff">monitor</text>
+      <text x="925" y="1166" font-size="16" letter-spacing="2" fill="#2b7f9e">processes + load</text>
+    </g>
+    <g>
+      <rect x="1060" y="870" width="220" height="220" rx="18" fill="#04101b" stroke="#0e2c40" stroke-width="2"/>
+      <image xlink:href="tomos-calculator.svg" x="1080" y="890" width="180" height="180"/>
+      <text x="1170" y="1136" font-size="24" letter-spacing="4" fill="#eafeff">calculator</text>
+      <text x="1170" y="1166" font-size="16" letter-spacing="2" fill="#2b7f9e">maths</text>
+    </g>
+  </g>
+
+  <g stroke="#25ddff" stroke-width="2" opacity="0.35">
+    <path d="M60 60 H96 M60 60 V96"/>
+    <path d="M1540 60 H1504 M1540 60 V96"/>
+    <path d="M60 1190 H96 M60 1190 V1154"/>
+    <path d="M1540 1190 H1504 M1540 1190 V1154"/>
+  </g>
+</svg>

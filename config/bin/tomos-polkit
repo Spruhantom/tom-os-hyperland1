@@ -1,0 +1,14 @@
+#!/bin/sh
+# tomos :: start whichever polkit authentication agent is packaged
+for agent in \
+	/usr/libexec/hyprpolkitagent \
+	/usr/libexec/hyprpolkitagent/hyprpolkitagent \
+	/usr/lib/hyprpolkitagent/hyprpolkitagent \
+	/usr/lib/policykit-1-gnome/polkit-gnome-authentication-agent-1; do
+	if [ -x "$agent" ]; then
+		exec "$agent"
+	fi
+done
+if command -v hyprpolkitagent >/dev/null 2>&1; then
+	exec hyprpolkitagent
+fi

@@ -1,0 +1,9 @@
+#!/bin/sh
+# tomos :: start the wayland session
+for bin in start-hyprland Hyprland hyprland; do
+	if command -v "$bin" >/dev/null 2>&1; then
+		exec "$bin" "$@"
+	fi
+done
+echo "tomos: no Hyprland binary found" >&2
+exec /bin/bash -l

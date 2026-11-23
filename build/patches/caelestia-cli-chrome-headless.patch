@@ -1,0 +1,19 @@
+--- a/caelestia/utils/theme.py	2026-11-29 17:26:52.925736361 +0000
++++ b/caelestia/utils/theme.py	2026-11-29 17:26:52.949049780 +0000
+@@ -369,10 +369,15 @@
+             stdout=subprocess.DEVNULL,
+             stderr=subprocess.DEVNULL,
+         )
++        # Refresh the policy headlessly: on a fresh live profile a normal
++        # launch opens Chrome's first-run Terms dialog and waits for a click,
++        # which blocked the whole wallpaper/theme step (and with it the shell
++        # start). Headless applies the policy and exits in about a second.
+         subprocess.run(
+-            [cmd, "--refresh-platform-policy", "--no-startup-window"],
++            [cmd, "--headless=new", "--refresh-platform-policy", "--no-startup-window"],
+             stdout=subprocess.DEVNULL,
+             stderr=subprocess.DEVNULL,
++            timeout=30,
+         )
+ 
+ 

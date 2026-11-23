@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Tom OS WordDocEdit icon (original; MIT OR Apache-2.0): a neon page with the Tom OS bolt. -->
+  <defs>
+    <linearGradient id="edge" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FF2D96"/><stop offset="0.5" stop-color="#C74CFF"/><stop offset="1" stop-color="#00F0FF"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.45" r="0.6">
+      <stop offset="0" stop-color="#2A0E3D"/><stop offset="1" stop-color="#0A0A12"/>
+    </radialGradient>
+    <filter id="neon" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="7" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect x="10" y="10" width="492" height="492" rx="110" fill="url(#glow)" stroke="url(#edge)" stroke-width="16"/>
+  <g filter="url(#neon)">
+    <path d="M146 96 H310 L370 156 V416 H146 Z" fill="#12101C" stroke="#FF2D96" stroke-width="14" stroke-linejoin="round"/>
+    <path d="M310 96 V156 H370" fill="none" stroke="#FF2D96" stroke-width="14" stroke-linejoin="round"/>
+    <g stroke-width="14" stroke-linecap="round">
+      <line x1="186" y1="206" x2="330" y2="206" stroke="#00F0FF"/>
+      <line x1="186" y1="250" x2="330" y2="250" stroke="#C74CFF"/>
+      <line x1="186" y1="294" x2="280" y2="294" stroke="#00F0FF"/>
+    </g>
+    <path d="M372 250 L300 360 H350 L332 452 L420 326 H368 L392 250 Z" fill="#FFE14D" stroke="#0A0A12" stroke-width="8" stroke-linejoin="round"/>
+  </g>
+</svg>

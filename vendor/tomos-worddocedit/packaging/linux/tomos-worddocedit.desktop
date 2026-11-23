@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=tomos Editor
+GenericName=Word Processor
+Keywords=worddocedit;editor;write;document;word;docx;text;office;
+Comment=The tomos neon word processor — write and design documents; open and save Word files
+Exec=tomos-worddocedit %F
+TryExec=tomos-worddocedit
+Icon=tomos-editor
+Terminal=false
+StartupNotify=true
+StartupWMClass=ai.storyteller.wordcraft
+Categories=Office;WordProcessor;
+MimeType=application/vnd.openxmlformats-officedocument.wordprocessingml.document;application/vnd.oasis.opendocument.text;application/rtf;text/markdown;

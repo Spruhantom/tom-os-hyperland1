@@ -1,0 +1,44 @@
+diff --git a/modules/bar/components/OsIcon.qml b/modules/bar/components/OsIcon.qml
+index a4546fd5..dffc5c16 100644
+--- a/modules/bar/components/OsIcon.qml
++++ b/modules/bar/components/OsIcon.qml
+@@ -8,8 +8,10 @@ import qs.utils
+ Item {
+     id: root
+ 
+-    implicitWidth: Math.round(Tokens.font.body.large.pointSize * 1.2)
+-    implicitHeight: Math.round(Tokens.font.body.large.pointSize * 1.2)
++    readonly property int markSize: 24
++
++    implicitWidth: markSize
++    implicitHeight: markSize
+ 
+     MouseArea {
+         anchors.fill: parent
+@@ -40,8 +42,8 @@ Item {
+ 
+         ColouredIcon {
+             source: SysInfo.osLogo
+-            implicitSize: Math.round(Tokens.font.body.large.pointSize * 1.2)
+-            colour: Colours.palette.m3tertiary
++            implicitSize: root.markSize
++            colour: Colours.palette.m3primary
+         }
+     }
+ }
+diff --git a/modules/launcher/items/AppItem.qml b/modules/launcher/items/AppItem.qml
+index 6f14e919..f2477679 100644
+--- a/modules/launcher/items/AppItem.qml
++++ b/modules/launcher/items/AppItem.qml
+@@ -37,7 +37,10 @@ Item {
+ 
+             asynchronous: true
+             source: Quickshell.iconPath(root.modelData?.icon, "image-missing")
+-            implicitSize: parent.height * 0.8
++            // Fill the row instead of leaving a fifth of it empty; at the
++            // launcher's row height this is the difference between a legible
++            // mark and a 30 px smudge.
++            implicitSize: parent.height
+ 
+             anchors.verticalCenter: parent.verticalCenter
+         }

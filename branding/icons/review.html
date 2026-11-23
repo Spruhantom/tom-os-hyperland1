@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>tomos · custom icon set</title>
+<style>
+  @page { size: 297mm 210mm; margin: 0; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    width: 297mm; height: 210mm;
+    padding: 10mm 12mm 8mm;
+    background:
+      radial-gradient(120mm 80mm at 62% 18%, rgba(11,110,168,.30), transparent 70%),
+      linear-gradient(160deg, #04070d 0%, #050d18 55%, #020509 100%);
+    color: #eafeff;
+    font-family: "DejaVu Sans Mono", monospace;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+    display: flex; flex-direction: column;
+  }
+  header { flex: 0 0 auto; }
+  h1 { margin: 0; font-size: 22pt; font-weight: 500; letter-spacing: .16em; }
+  .sub { margin: 1.6mm 0 0; font-size: 7pt; letter-spacing: .30em; color: #3ea8cc; text-transform: uppercase; }
+  .rule { height: .5mm; width: 90mm; margin-top: 2.4mm; background: linear-gradient(90deg, #25ddff, transparent); }
+  main {
+    flex: 1 1 auto;
+    display: grid; grid-template-columns: repeat(6, 1fr); grid-template-rows: repeat(3, 1fr);
+    gap: 3.2mm; margin: 4.4mm 0;
+  }
+  a.card {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-decoration: none; color: inherit;
+    background: rgba(4,16,27,.85);
+    border: .3mm solid #0e2c40; border-radius: 2.4mm;
+    padding: 2mm 1mm;
+    overflow: hidden;
+  }
+  a.card img { width: 20mm; height: 20mm; display: block; }
+  .name { margin-top: 1.2mm; font-size: 8pt; letter-spacing: .10em; }
+  .note { margin-top: .6mm; font-size: 5.4pt; letter-spacing: .05em; color: #7fa8bd; text-align: center; }
+  .open { margin-top: .8mm; font-size: 4.8pt; letter-spacing: .04em; color: #1f6d8d; }
+  footer {
+    flex: 0 0 auto;
+    display: flex; align-items: center; gap: 6mm;
+    font-size: 6pt; letter-spacing: .08em; color: #2b7f9e;
+  }
+  .chips { display: flex; gap: 1.6mm; }
+  .chip { width: 4.4mm; height: 4.4mm; border-radius: 1.1mm; border: .3mm solid #123a52; }
+  footer .grow { flex: 1 1 auto; }
+  footer a { color: #25ddff; text-decoration: none; border-bottom: .25mm solid #1f6d8d; }
+</style>
+</head>
+<body>
+  <header>
+    <h1>tomos</h1>
+    <p class="sub">custom icon set · 1.0 neon</p>
+    <div class="rule"></div>
+  </header>
+
+  <main>
+    <a class="card" href="https://github.com/Spruhantom/tom-os-hyperland1/blob/main/branding/icons/tomos-installer.svg">
+      <img src="tomos-installer.svg" alt="Installer icon">
+      <div class="name">installer</div>
+      <div class="note">install to disk</div>
+      <div class="open">open svg ↗</div>
+    </a>
+    <a class="card" href="https://github.com/Spruhantom/tom-os-hyperland1/blob/main/branding/icons/tomos-terminal.svg">
+      <img src="tomos-terminal.svg" alt="Terminal icon">
+      <div class="name">terminal</div>
+      <div class="note">shell session</div>
+      <div class="open">open svg ↗</div>
+    </a>
+    <a class="card" href="https://github.com/Spruhantom/tom-os-hyperland1/blob/main/branding/icons/tomos-files.svg">
+      <img src="tomos-files.svg" alt="Files icon">
+      <div class="name">files</div>
+      <div class="note">home + volumes</div>
+      <div class="open">open svg ↗</div>
+    </a>
+    <a class="card" href="https://github.com/Spruhantom/tom-os-hyperland1/blob/main/branding/icons/tomos-browser.svg">
+      <img src="tomos-browser.svg" alt="Browser icon">
+      <div class="name">browser</div>
+      <div class="note">web</div>
+      <div class="open">open svg ↗</div>
+    </a>
+    <a class="card" href="https://github.com/Spruhantom/tom-os-hyperland1/blob/main/branding/icons/tomos-settings.svg">
+      <img src="tomos-settings.svg" alt="Settings icon">
+      <div class="name">settings</div>
+      <div class="note">system + shell</div>
+      <div class="open">open svg ↗</div>
+    </a>
+    <a class="card" href="https://github.com/Spruhantom/tom-os-hyperland1/blob/main/branding/icons/tomos-editor.svg">
+      <img src="tomos-editor.svg" alt="Editor icon">
+      <div class="name">editor</div>
+      <div class="note">documents</div>
+      <div class="open">open svg ↗</div>
+    </a>
+    <a class="card" href="https://github.com/Spruhantom/tom-os-hyperland1/blob/main/branding/icons/tomos-video.svg">
+      <img src="tomos-video.svg" alt="Video icon">
+      <div class="name">video</div>
+      <div class="note">film + media</div>
+      <div class="open">open svg ↗</div>
+    </a>
+    <a class="card" href="https://github.com/Spruhantom/tom-os-hyperland1/blob/main/branding/icons/tomos-images.svg">
+      <img src="tomos-images.svg" alt="Images icon">
+      <div class="name">images</div>
+      <div class="note">photos</div>
+      <div class="open">open svg ↗</div>
+    </a>
+    <a class="card" href="https://github.com/Spruhantom/tom-os-hyperland1/blob/main/branding/icons/tomos-archive.svg">
+      <img src="tomos-archive.svg" alt="Archive icon">
+      <div class="name">archive</div>
+      <div class="note">packs + extraction</div>
+      <div class="open">open svg ↗</div>
+    </a>
+    <a class="card" href="https://github.com/Spruhantom/tom-os-hyperland1/blob/main/branding/icons/tomos-reader.svg">
+      <img src="tomos-reader.svg" alt="Reader icon">
+      <div class="name">reader</div>
+      <div class="note">pdf + pages</div>
+      <div class="open">open svg ↗</div>
+    </a>
+    <a class="card" href="https://github.com/Spruhantom/tom-os-hyperland1/blob/main/branding/icons/tomos-audio.svg">
+      <img src="tomos-audio.svg" alt="Audio icon">
+      <div class="name">audio</div>
+      <div class="note">volume + mixing</div>
+      <div class="open">open svg ↗</div>
+    </a>
+    <a class="card" href="https://github.com/Spruhantom/tom-os-hyperland1/blob/main/branding/icons/tomos-bluetooth.svg">
+      <img src="tomos-bluetooth.svg" alt="Bluetooth icon">
+      <div class="name">bluetooth</div>
+      <div class="note">wireless devices</div>
+      <div class="open">open svg ↗</div>
+    </a>
+    <a class="card" href="https://github.com/Spruhantom/tom-os-hyperland1/blob/main/branding/icons/tomos-disks.svg">
+      <img src="tomos-disks.svg" alt="Disks icon">
+      <div class="name">disks</div>
+      <div class="note">partitions + images</div>
+      <div class="open">open svg ↗</div>
+    </a>
+    <a class="card" href="https://github.com/Spruhantom/tom-os-hyperland1/blob/main/branding/icons/tomos-passwords.svg">
+      <img src="tomos-passwords.svg" alt="Passwords icon">
+      <div class="name">passwords</div>
+      <div class="note">keys + secrets</div>
+      <div class="open">open svg ↗</div>
+    </a>
+    <a class="card" href="https://github.com/Spruhantom/tom-os-hyperland1/blob/main/branding/icons/tomos-vms.svg">
+      <img src="tomos-vms.svg" alt="Virtual machines icon">
+      <div class="name">vms</div>
+      <div class="note">machines + qemu</div>
+      <div class="open">open svg ↗</div>
+    </a>
+    <a class="card" href="https://github.com/Spruhantom/tom-os-hyperland1/blob/main/branding/icons/tomos-monitor.svg">
+      <img src="tomos-monitor.svg" alt="Monitor icon">
+      <div class="name">monitor</div>
+      <div class="note">processes + load</div>
+      <div class="open">open svg ↗</div>
+    </a>
+    <a class="card" href="https://github.com/Spruhantom/tom-os-hyperland1/blob/main/branding/icons/tomos-calculator.svg">
+      <img src="tomos-calculator.svg" alt="Calculator icon">
+      <div class="name">calculator</div>
+      <div class="note">maths</div>
+      <div class="open">open svg ↗</div>
+    </a>
+  </main>
+
+  <footer>
+    <span>palette</span>
+    <div class="chips">
+      <div class="chip" style="background:#04070d"></div>
+      <div class="chip" style="background:#0a2439"></div>
+      <div class="chip" style="background:#0a86c4"></div>
+      <div class="chip" style="background:#25ddff"></div>
+      <div class="chip" style="background:#eafeff"></div>
+    </div>
+    <span class="grow">512 × 512 · hex plate + cyan stroke · sources: branding/icons</span>
+    <a href="https://github.com/Spruhantom/tom-os-hyperland1/tree/main/branding/icons">open the gallery ↗</a>
+  </footer>
+</body>
+</html>

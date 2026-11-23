@@ -1,0 +1,45 @@
+diff --git a/modules/bar/components/status/LockStatus.qml b/modules/bar/components/status/LockStatus.qml
+index eb6da0d6..37fe559d 100644
+--- a/modules/bar/components/status/LockStatus.qml
++++ b/modules/bar/components/status/LockStatus.qml
+@@ -12,6 +12,20 @@ ColumnLayout {
+     property real gap: Hypr.capsLock && Hypr.numLock ? parentSpacing : 0
+     property real capsHeight: Hypr.capsLock ? capslockIcon.implicitHeight : 0
+     property real numHeight: Hypr.numLock ? numlockIcon.implicitHeight : 0
++    property real capsWidth: Hypr.capsLock ? 1 : 0
++    property real numWidth: Hypr.numLock ? 1 : 0
++
++    Behavior on capsWidth {
++        Anim {
++            type: Anim.SlowEffects
++        }
++    }
++
++    Behavior on numWidth {
++        Anim {
++            type: Anim.SlowEffects
++        }
++    }
+ 
+     spacing: Math.round(gap)
+ 
+@@ -34,7 +48,9 @@ ColumnLayout {
+     }
+ 
+     Item {
+-        implicitWidth: capslockIcon.implicitWidth
++        // Collapse with the icon: a hidden indicator must not keep its glyph
++        // width, or the status pill grows lopsided padding on its left edge.
++        implicitWidth: Math.round(capslockIcon.implicitWidth * root.capsWidth)
+         implicitHeight: Math.round(root.capsHeight)
+ 
+         MaterialIcon {
+@@ -63,7 +79,7 @@ ColumnLayout {
+     }
+ 
+     Item {
+-        implicitWidth: numlockIcon.implicitWidth
++        implicitWidth: Math.round(numlockIcon.implicitWidth * root.numWidth)
+         implicitHeight: Math.round(root.numHeight)
+ 
+         MaterialIcon {

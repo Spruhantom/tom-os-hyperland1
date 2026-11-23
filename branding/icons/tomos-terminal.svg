@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <title>tomos terminal icon</title>
+  <defs>
+    <linearGradient id="plate" x1="0" y1="0" x2="0.7" y2="1">
+      <stop offset="0" stop-color="#0a2439"/>
+      <stop offset="1" stop-color="#050b12"/>
+    </linearGradient>
+    <linearGradient id="ink" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#d6fdff"/>
+      <stop offset="0.5" stop-color="#25ddff"/>
+      <stop offset="1" stop-color="#0a74cf"/>
+    </linearGradient>
+  </defs>
+
+  <g fill="none" stroke-linejoin="round">
+    <path d="M256 36 L446 142 L446 362 L256 468 L66 362 L66 142 Z"
+          fill="url(#plate)" stroke="#0a3a5a" stroke-width="2"/>
+    <path d="M256 36 L446 142 L446 362 L256 468 L66 362 L66 142 Z"
+          stroke="#00c8ff" stroke-width="18" opacity="0.08"/>
+    <path d="M256 36 L446 142 L446 362 L256 468 L66 362 L66 142 Z"
+          stroke="#2ee4ff" stroke-width="6" opacity="0.30"/>
+    <path d="M256 36 L446 142 L446 362 L256 468 L66 362 L66 142 Z"
+          stroke="#c8fbff" stroke-width="2" opacity="0.90"/>
+    <path d="M256 92 L392 170 V326 L256 404 L120 326 V170 Z"
+          stroke="#0e7fb8" stroke-width="1.5" opacity="0.45"/>
+  </g>
+
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M144 158 H368 A22 22 0 0 1 390 180 V332 A22 22 0 0 1 368 354 H144 A22 22 0 0 1 122 332 V180 A22 22 0 0 1 144 158 Z"
+          stroke="#25ddff" stroke-width="34" opacity="0.15"/>
+    <path d="M144 158 H368 A22 22 0 0 1 390 180 V332 A22 22 0 0 1 368 354 H144 A22 22 0 0 1 122 332 V180 A22 22 0 0 1 144 158 Z"
+          stroke="url(#ink)" stroke-width="16"/>
+    <path d="M122 208 H390" stroke="#0a86c4" stroke-width="8" opacity="0.9"/>
+    <path d="M172 240 L216 282 L172 324" stroke="url(#ink)" stroke-width="20"/>
+    <path d="M250 324 H322" stroke="url(#ink)" stroke-width="20"/>
+  </g>
+</svg>

@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>tomos mark</title>
+  <defs>
+    <linearGradient id="core" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#9df6ff"/>
+      <stop offset="0.45" stop-color="#22dcff"/>
+      <stop offset="1" stop-color="#0b7bd6"/>
+    </linearGradient>
+    <linearGradient id="deep" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#0b3a63"/>
+      <stop offset="1" stop-color="#062338"/>
+    </linearGradient>
+  </defs>
+
+  <!-- hex plate -->
+  <path d="M512 172 L806 342 L806 682 L512 852 L218 682 L218 342 Z" fill="url(#deep)" opacity="0.55"/>
+
+  <!-- neon rim: layered strokes fake the glow without filters -->
+  <path d="M512 172 L806 342 L806 682 L512 852 L218 682 L218 342 Z"
+        fill="none" stroke="#00c8ff" stroke-width="26" opacity="0.08"/>
+  <path d="M512 172 L806 342 L806 682 L512 852 L218 682 L218 342 Z"
+        fill="none" stroke="#00d0ff" stroke-width="16" opacity="0.16"/>
+  <path d="M512 172 L806 342 L806 682 L512 852 L218 682 L218 342 Z"
+        fill="none" stroke="#3ae6ff" stroke-width="9" opacity="0.42"/>
+  <path d="M512 172 L806 342 L806 682 L512 852 L218 682 L218 342 Z"
+        fill="none" stroke="#c8fbff" stroke-width="3.5"/>
+
+  <!-- inner hex -->
+  <path d="M512 258 L734 386 L734 638 L512 766 L290 638 L290 386 Z"
+        fill="none" stroke="#0e7fb8" stroke-width="2" opacity="0.55"/>
+
+  <!-- T monogram with glow -->
+  <g stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M344 392 H680 M512 392 V716" stroke="#00d5ff" stroke-width="48" opacity="0.10"/>
+    <path d="M344 392 H680 M512 392 V716" stroke="#35e4ff" stroke-width="30" opacity="0.22"/>
+    <path d="M344 392 H680 M512 392 V716" stroke="url(#core)" stroke-width="16"/>
+    <path d="M344 392 H680 M512 392 V716" stroke="#e6feff" stroke-width="4" opacity="0.9"/>
+  </g>
+
+  <circle cx="512" cy="812" r="5" fill="#a9f6ff"/>
+</svg>

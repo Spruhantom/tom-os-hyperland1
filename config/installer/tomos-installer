@@ -1,0 +1,460 @@
+#!/bin/bash
+# tomos :: installer
+#
+# Installs the running tomos live system onto a disk: partitions GPT,
+# copies the live root, creates the account, restores the neon branding
+# (GRUB theme, Plymouth splash) and installs the bootloader.
+#
+#   sudo tomos-installer
+#   sudo tomos-installer --auto --disk=/dev/sda --user=tomos --password=neon
+set -Eeuo pipefail
+
+VERSION="1.0"
+LOG="/var/log/tomos-installer.log"
+TARGET="/target"
+MOUNT_OPTS=()
+
+DISK=""
+NEW_USER="tomos"
+NEW_PASS="neon"
+NEW_HOST="tomos"
+AUTO=0
+ASSUME=0
+DRY=0
+
+usage() {
+	cat <<-EOF
+		tomos installer $VERSION
+
+		  sudo tomos-installer                 interactive install
+		  sudo tomos-installer --auto --disk=/dev/sda --user=me --password=secret
+
+		options:
+		  --disk=DEV        whole disk to erase and install onto
+		  --user=NAME       account to create (default: tomos)
+		  --password=PASS   password for that account and root (default: neon)
+		  --hostname=NAME   computer name (default: tomos)
+		  --auto            no prompts, use the values above
+		  --yes             skip the destructive-action confirmation
+		  --dry-run         print what would happen
+	EOF
+}
+
+for arg in "$@"; do
+	case "$arg" in
+	--disk=*) DISK="${arg#*=}" ;;
+	--user=*) NEW_USER="${arg#*=}" ;;
+	--password=*) NEW_PASS="${arg#*=}" ;;
+	--hostname=*) NEW_HOST="${arg#*=}" ;;
+	--auto) AUTO=1 ;;
+	--yes) ASSUME=1 ;;
+	--dry-run) DRY=1 ;;
+	-h | --help) usage; exit 0 ;;
+	*) echo "tomos-installer: unknown option $arg" >&2; usage; exit 2 ;;
+	esac
+done
+
+mkdir -p "$(dirname "$LOG")"
+: >"$LOG"
+exec > >(tee -a "$LOG") 2>&1
+
+say() { printf '\033[1;36m::\033[0m %s\n' "$*"; }
+warn() { printf '\033[1;33m!!\033[0m %s\n' "$*" >&2; }
+die() {
+	printf '\033[1;31m!!\033[0m %s\n' "$*" >&2
+	[ "$AUTO" -eq 1 ] || ui_msg "Install failed" "$*"
+	exit 1
+}
+
+run() {
+	if [ "$DRY" -eq 1 ]; then
+		echo "+ $*"
+		return 0
+	fi
+	"$@"
+}
+
+# Surface the failing command instead of exiting silently under `set -e`.
+trap 'warn "installer failed at: $BASH_COMMAND"' ERR
+
+banner() {
+	clear 2>/dev/null || true
+	cat <<-'EOF'
+
+	   #######  #######  #     #  #######  #######
+	      #     #     #  ##   ##  #     #  #
+	      #     #     #  # # # #  #     #  #######
+	      #     #     #  #  #  #  #     #       #
+	      #     #######  #     #  #######  #######
+
+	   tomos 1.0 neon  |  installer
+
+	EOF
+}
+
+# --- tiny ui layer (whiptail when interactive, plain text otherwise) ---------
+ui_msg() {
+	local title="$1" body="$2"
+	if [ "$AUTO" -eq 1 ] || ! command -v whiptail >/dev/null; then
+		say "$title: $body"
+		return 0
+	fi
+	whiptail --title "tomos installer" --backtitle "tomos $VERSION neon" \
+		--msgbox "$body" 14 68
+}
+
+ui_yesno() {
+	local title="$1" body="$2"
+	if [ "$AUTO" -eq 1 ] || [ "$ASSUME" -eq 1 ] || ! command -v whiptail >/dev/null; then
+		return 0
+	fi
+	whiptail --title "tomos installer" --backtitle "tomos $VERSION neon" \
+		--yesno "$body" 14 68
+}
+
+ui_input() {
+	local prompt="$1" default="$2" value
+	if [ "$AUTO" -eq 1 ] || ! command -v whiptail >/dev/null; then
+		printf '%s' "$default"
+		return 0
+	fi
+	value="$(whiptail --title "tomos installer" --backtitle "tomos $VERSION neon" \
+		--inputbox "$prompt" 10 64 "$default" 3>&1 1>&2 2>&3)" || exit 1
+	printf '%s' "${value:-$default}"
+}
+
+ui_password() {
+	local prompt="$1"
+	if [ "$AUTO" -eq 1 ] || ! command -v whiptail >/dev/null; then
+		return 0
+	fi
+	whiptail --title "tomos installer" --backtitle "tomos $VERSION neon" \
+		--passwordbox "$prompt" 10 64 3>&1 1>&2 2>&3
+}
+
+ui_menu_disks() {
+	whiptail --title "tomos installer" --backtitle "tomos $VERSION neon" \
+		--menu "Choose the disk to erase and install tomos onto." 20 74 8 \
+		"${DISK_ROWS[@]}" 3>&1 1>&2 2>&3
+}
+
+# --- helpers ----------------------------------------------------------------
+is_uefi() { [ -d /sys/firmware/efi ]; }
+
+part_dev() {
+	local n="$1"
+	case "$DISK" in
+	*nvme* | *mmcblk* | *loop*) printf '%s' "${DISK}p${n}" ;;
+	*) printf '%s' "${DISK}${n}" ;;
+	esac
+}
+
+chroot_mounts() {
+	mount --bind /dev "$TARGET/dev"
+	mount --bind /dev/pts "$TARGET/dev/pts"
+	mount -t proc proc "$TARGET/proc"
+	mount --bind /sys "$TARGET/sys"
+	mount --bind /run "$TARGET/run"
+	mkdir -p "$TARGET/run/udev"
+}
+
+chroot_umounts() {
+	for d in run sys proc dev/pts dev; do
+		mountpoint -q "$TARGET/$d" 2>/dev/null && umount -R "$TARGET/$d" 2>/dev/null || true
+	done
+}
+
+# --- steps ------------------------------------------------------------------
+collect_disk() {
+	if [ -z "$DISK" ]; then
+		[ "$AUTO" -eq 1 ] && die "--auto needs --disk=/dev/sdX"
+		mapfile -t disks < <(lsblk -dpno NAME,SIZE,MODEL | awk '$4 != "" || $1 ~ /^\/dev\//')
+		DISK_ROWS=()
+		for row in "${disks[@]}"; do
+			set -- $row
+			[ -b "$1" ] || continue
+			case "$1" in /dev/loop* | /dev/sr*) continue ;; esac
+			DISK_ROWS+=("$1" "$2 ${3:-disk} ${4:-} ${5:-}")
+		done
+		[ "${#DISK_ROWS[@]}" -gt 0 ] || die "no installable disk found"
+		DISK="$(ui_menu_disks)" || exit 1
+	fi
+	[ -b "$DISK" ] || die "$DISK is not a block device"
+	case "$DISK" in /dev/loop* | /dev/sr* | /dev/ram*) die "refusing to install onto $DISK" ;; esac
+	[ "$(lsblk -dno TYPE "$DISK")" = "disk" ] || die "$DISK is not a whole disk"
+}
+
+collect_identity() {
+	NEW_USER="$(ui_input "Account name" "$NEW_USER")"
+	NEW_USER="${NEW_USER:-tomos}"
+	[ "$NEW_USER" != "root" ] || die "refusing to create a root account"
+	NEW_HOST="$(ui_input "Computer name" "$NEW_HOST")"
+	NEW_HOST="${NEW_HOST:-tomos}"
+	if [ "$AUTO" -ne 1 ]; then
+		local p
+		p="$(ui_password "Password for $NEW_USER (and root)" || true)"
+		[ -n "${p:-}" ] && NEW_PASS="$p"
+	fi
+}
+
+confirm_wipe() {
+	[ "$DRY" -eq 1 ] && return 0
+	if [ "$AUTO" -eq 1 ] || [ "$ASSUME" -eq 1 ]; then
+		return 0
+	fi
+	local typed
+	typed="$(whiptail --title "tomos installer" --backtitle "tomos $VERSION neon" \
+		--inputbox "This ERASES everything on $DISK.
+
+Type ERASE to continue." 12 68 3>&1 1>&2 2>&3)" || exit 1
+	[ "$typed" = "ERASE" ] || die "not confirmed, nothing was changed"
+}
+
+partition_disk() {
+	say "partitioning $DISK"
+	run wipefs -a "$DISK"
+	run parted -s "$DISK" mklabel gpt
+	if is_uefi; then
+		run parted -s "$DISK" mkpart ESP fat32 1MiB 513MiB
+		run parted -s "$DISK" set 1 esp on
+		ROOT_START="513MiB"
+	else
+		# a tiny BIOS boot partition keeps GPT + grub-pc happy
+		run parted -s "$DISK" mkpart bios_grub 1MiB 2MiB
+		run parted -s "$DISK" set 1 bios_grub on
+		ROOT_START="2MiB"
+	fi
+	run parted -s "$DISK" mkpart tomos ext4 "$ROOT_START" 100%
+	if [ "$DRY" -eq 1 ]; then
+		# nothing was actually created, so provide placeholder values for the
+		# steps that only print their commands
+		ROOT_PART="$(part_dev 2)"
+		ROOT_UUID="<root-uuid>"
+		if is_uefi; then
+			ESP_PART="$(part_dev 1)"
+			ESP_UUID="<esp-uuid>"
+		fi
+		return 0
+	fi
+	partprobe "$DISK"
+	udevadm settle || sleep 2
+
+	ROOT_PART="$(part_dev 2)"
+	run mkfs.ext4 -q -F -L tomos "$ROOT_PART"
+	ROOT_UUID="$(blkid -s UUID -o value "$ROOT_PART")"
+
+	# Never end a function with `is_uefi && ...`: on BIOS that returns 1 and
+	# `set -e` kills the run with no message, before anything is mounted.
+	if is_uefi; then
+		ESP_PART="$(part_dev 1)"
+		run mkfs.vfat -F32 -n TOMOSESP "$ESP_PART"
+		ESP_UUID="$(blkid -s UUID -o value "$ESP_PART")"
+	fi
+	return 0
+}
+
+mount_target() {
+	say "mounting target"
+	run mkdir -p "$TARGET"
+	run mount "$ROOT_PART" "$TARGET"
+	if is_uefi; then
+		run mkdir -p "$TARGET/boot/efi"
+		run mount "$ESP_PART" "$TARGET/boot/efi"
+	fi
+}
+
+copy_system() {
+	say "copying the live system (this takes a few minutes)"
+	run rsync -aAXH \
+		--exclude=/dev/* --exclude=/proc/* --exclude=/sys/* --exclude=/run/* \
+		--exclude=/tmp/* --exclude=/mnt/* --exclude=/media/* --exclude=/target \
+		--exclude=/lost+found --exclude=/var/cache/apt/* --exclude=/var/lib/apt/lists/* \
+		--exclude=/var/log/* --exclude=/home/* --exclude=/root/.bash_history \
+		/ "$TARGET"/
+	run mkdir -p "$TARGET"/{dev,proc,sys,run,tmp,home,mnt,media}
+	[ "$DRY" -eq 1 ] || chmod 1777 "$TARGET/tmp"
+}
+
+write_fstab() {
+	say "writing fstab"
+	if [ "$DRY" -eq 1 ]; then
+		printf '+ UUID=%s / ext4 defaults,noatime 0 1\n' "$ROOT_UUID"
+		if is_uefi; then
+			printf '+ UUID=%s /boot/efi vfat umask=0077 0 1\n' "$ESP_UUID"
+		fi
+		return 0
+	fi
+	{
+		printf '# tomos :: installed system\n'
+		printf 'UUID=%s / ext4 defaults,noatime 0 1\n' "$ROOT_UUID"
+		if is_uefi; then
+			printf 'UUID=%s /boot/efi vfat umask=0077 0 1\n' "$ESP_UUID"
+		fi
+	} >"$TARGET/etc/fstab"
+	return 0
+}
+
+install_kernel() {
+	say "installing kernel"
+	# 30-iso.sh leaves /boot out of the squashfs to keep the image small, so a
+	# freshly copied root has no kernel or initramfs at all. Recover both from
+	# the mounted live medium; without them grub-mkconfig writes an empty menu.
+	if ! compgen -G "$TARGET/boot/vmlinuz-*" >/dev/null; then
+		local kver medium="" src dst pair
+		kver="$(uname -r)"
+		for d in /run/live/medium/live /lib/live/mount/medium/live; do
+			if [ -f "$d/vmlinuz" ]; then
+				medium="$d"
+				break
+			fi
+		done
+		[ -n "$medium" ] || die "no kernel in the copied system and the live medium was not found"
+		run mkdir -p "$TARGET/boot"
+		for pair in "vmlinuz:vmlinuz-$kver" "initrd.img:initrd.img-$kver"; do
+			src="$medium/${pair%%:*}"
+			dst="$TARGET/boot/${pair#*:}"
+			[ -f "$src" ] || continue
+			run cp "$src" "$dst"
+		done
+	fi
+	return 0
+}
+
+install_system() {
+	say "configuring the installed system"
+	if [ "$DRY" -eq 1 ]; then
+		echo "+ chroot $TARGET: create account, write grub config, install GRUB, regenerate initramfs"
+		return 0
+	fi
+	chroot_mounts
+	cat >"$TARGET/root/tomos-install.env" <<-EOF
+		NEW_USER='$NEW_USER'
+		NEW_PASS='$NEW_PASS'
+		NEW_HOST='$NEW_HOST'
+		DISK='$DISK'
+		BOOTMODE='$(is_uefi && echo uefi || echo bios)'
+	EOF
+	cat >"$TARGET/root/tomos-install.sh" <<-'EOS'
+		#!/bin/bash
+		set -euo pipefail
+		. /root/tomos-install.env
+		export DEBIAN_FRONTEND=noninteractive
+
+		# drop live-session plumbing
+		rm -f /etc/systemd/system/tomos-live-setup.service
+		rm -f /etc/systemd/system/sysinit.target.wants/tomos-live-setup.service
+		rm -f /usr/sbin/policy-rc.d
+		rm -rf /etc/live
+		systemctl mask live-config.service >/dev/null 2>&1 || true
+
+		# account
+		if ! id "$NEW_USER" >/dev/null 2>&1; then
+		    useradd -m -s /bin/bash -G audio,video,plugdev,netdev,lp,scanner,sudo,users "$NEW_USER"
+		fi
+		# /home is excluded from the copy, so an account that already existed in
+		# the live root (the default live user) has no home directory on the
+		# target; without it the login shell cannot read ~/.bash_profile and the
+		# desktop never starts.
+		if [ ! -d "/home/$NEW_USER" ]; then
+		    mkdir -p "/home/$NEW_USER"
+		    cp -a /etc/skel/. "/home/$NEW_USER/"
+		fi
+		chown -R "$NEW_USER:$(id -gn "$NEW_USER")" "/home/$NEW_USER"
+		chmod 0750 "/home/$NEW_USER"
+		printf '%s:%s\n' "$NEW_USER" "$NEW_PASS" | chpasswd
+		printf 'root:%s\n' "$NEW_PASS" | chpasswd
+		printf '%%sudo ALL=(ALL:ALL) NOPASSWD: ALL\n' > /etc/sudoers.d/90-tomos
+		chmod 0440 /etc/sudoers.d/90-tomos
+
+		printf '%s\n' "$NEW_HOST" > /etc/hostname
+		sed -i "s/^127.0.1.1.*/127.0.1.1 $NEW_HOST/" /etc/hosts 2>/dev/null || true
+
+		# graphical login through tdm on greetd
+		systemctl enable greetd.service >/dev/null 2>&1 || true
+		ln -sf /usr/lib/systemd/system/greetd.service /etc/systemd/system/display-manager.service
+		systemctl set-default graphical.target >/dev/null 2>&1 || true
+		plymouth-set-default-theme tomos >/dev/null 2>&1 || true
+
+		# branded grub
+		mkdir -p /boot/grub/themes
+		rm -rf /boot/grub/themes/tomos
+		cp -r /usr/share/tomos/grub-theme /boot/grub/themes/tomos
+		cat > /etc/default/grub <<'EOT'
+		GRUB_DEFAULT=0
+		GRUB_TIMEOUT=5
+		GRUB_DISTRIBUTOR="tomos"
+		GRUB_CMDLINE_LINUX_DEFAULT="quiet splash"
+		GRUB_CMDLINE_LINUX=""
+		GRUB_THEME="/boot/grub/themes/tomos/theme.txt"
+		GRUB_GFXMODE=1920x1080,auto
+		GRUB_DISABLE_OS_PROBER=true
+		EOT
+
+		update-initramfs -u -k all
+
+		if [ "$BOOTMODE" = uefi ]; then
+		    grub-install --target=x86_64-efi --efi-directory=/boot/efi \
+		        --bootloader-id=tomos --recheck ||
+		    grub-install --target=x86_64-efi --efi-directory=/boot/efi \
+		        --bootloader-id=tomos --removable --no-nvram
+		else
+		    grub-install --target=i386-pc --recheck "$DISK"
+		fi
+		grub-mkconfig -o /boot/grub/grub.cfg
+
+		# make sure the network comes up on first boot
+		systemctl enable NetworkManager.service >/dev/null 2>&1 || true
+		rm -f /root/tomos-install.sh /root/tomos-install.env
+	EOS
+	chmod 0755 "$TARGET/root/tomos-install.sh"
+	[ "$DRY" -eq 1 ] && { cat "$TARGET/root/tomos-install.sh" | head -5; chroot_umounts; return 0; }
+	chroot "$TARGET" /usr/bin/env -i HOME=/root TERM=dumb \
+		PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+		/bin/bash /root/tomos-install.sh || die "system configuration failed"
+	chroot_umounts
+}
+
+finish() {
+	if [ "$DRY" -eq 1 ]; then
+		say "dry run complete; nothing was changed"
+		return 0
+	fi
+	sync
+	say "unmounting"
+	if is_uefi; then umount "$TARGET/boot/efi" 2>/dev/null || true; fi
+	umount "$TARGET" 2>/dev/null || true
+	rmdir "$TARGET" 2>/dev/null || true
+	ui_msg "tomos is installed" "tomos 1.0 neon has been installed to $DISK.
+
+The machine will now shut down. Remove the live medium and start it again."
+	if [ "$AUTO" -eq 1 ]; then
+		say "done - powering off"
+		sync
+		systemctl poweroff 2>/dev/null || poweroff -f 2>/dev/null || true
+	fi
+}
+
+# --- main -------------------------------------------------------------------
+[ "$(id -u)" -eq 0 ] || die "run this installer as root (sudo tomos-installer)"
+[ "$DRY" -eq 1 ] || [ -d /run/live ] || [ "$AUTO" -eq 1 ] || \
+	ui_yesno "Not a live session" "This does not look like a tomos live session. Continue anyway?"
+
+banner
+collect_disk
+collect_identity
+confirm_wipe
+ui_msg "Ready to install" "tomos will now be installed to $DISK.
+
+  account: $NEW_USER
+  hostname: $NEW_HOST
+  boot: $(is_uefi && echo UEFI || echo BIOS)
+
+All data on $DISK will be destroyed."
+
+partition_disk
+mount_target
+copy_system
+install_kernel
+write_fstab
+install_system
+finish

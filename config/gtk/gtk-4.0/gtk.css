@@ -1,0 +1,9 @@
+/* tomos :: gtk4 neon accent overrides */
+@define-color accent_color #25ddff;
+@define-color accent_bg_color #0b4f6e;
+@define-color accent_fg_color #eafeff;
+@define-color window_bg_color #070b12;
+@define-color view_bg_color #05080e;
+@define-color headerbar_bg_color #080d16;
+@define-color popover_bg_color #0a1119;
+@define-color borders rgba(37, 221, 255, 0.28);

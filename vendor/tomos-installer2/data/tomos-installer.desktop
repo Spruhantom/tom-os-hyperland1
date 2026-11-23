@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Install tomos
+GenericName=System Installer
+Comment=Install tomos on this computer
+Exec=tomos-installer
+Icon=tomos-installer
+Terminal=false
+Categories=System;
+Keywords=install;installer;setup;disk;
+StartupNotify=true

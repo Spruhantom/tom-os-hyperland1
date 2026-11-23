@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Install tomos
+Comment=Install tomos 1.0 neon onto this computer
+Exec=kitty -T "tomos installer" -e sudo tomos-installer
+Icon=/usr/share/pixmaps/tomos.png
+Terminal=false
+Categories=System;
+Keywords=install;setup;tomos;disk;
+StartupNotify=true

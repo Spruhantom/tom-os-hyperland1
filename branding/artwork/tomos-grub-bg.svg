@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080">
+  <title>tomos boot background</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0.7" y2="1">
+      <stop offset="0" stop-color="#04070d"/>
+      <stop offset="1" stop-color="#020509"/>
+    </linearGradient>
+    <radialGradient id="bloom" cx="0.22" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#0b6ea8" stop-opacity="0.42"/>
+      <stop offset="1" stop-color="#020509" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="core" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#d6fdff"/>
+      <stop offset="0.5" stop-color="#25ddff"/>
+      <stop offset="1" stop-color="#0a74cf"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1920" height="1080" fill="url(#bg)"/>
+  <rect width="1920" height="1080" fill="url(#bloom)"/>
+
+  <g transform="translate(300 330) scale(0.52) translate(-512 -512)">
+    <path d="M512 172 L806 342 L806 682 L512 852 L218 682 L218 342 Z"
+          fill="none" stroke="#00c8ff" stroke-width="26" opacity="0.08"/>
+    <path d="M512 172 L806 342 L806 682 L512 852 L218 682 L218 342 Z"
+          fill="none" stroke="#3ae6ff" stroke-width="9" opacity="0.45"/>
+    <path d="M512 172 L806 342 L806 682 L512 852 L218 682 L218 342 Z"
+          fill="none" stroke="#cdfcff" stroke-width="3.5"/>
+    <g stroke-linecap="round" fill="none">
+      <path d="M344 392 H680 M512 392 V716" stroke="#00d5ff" stroke-width="52" opacity="0.10"/>
+      <path d="M344 392 H680 M512 392 V716" stroke="url(#core)" stroke-width="17"/>
+      <path d="M344 392 H680 M512 392 V716" stroke="#ecfeff" stroke-width="4" opacity="0.9"/>
+    </g>
+  </g>
+
+  <g font-family="DejaVu Sans Mono">
+    <text x="1030" y="560" font-size="140" letter-spacing="18" fill="#0a86c4" opacity="0.35">tomos</text>
+    <text x="1030" y="560" font-size="140" letter-spacing="18" fill="#eafeff">tomos</text>
+    <text x="1036" y="650" font-size="42" letter-spacing="10" fill="#3ea8cc">neon · hyprland · live</text>
+  </g>
+
+  <rect x="0" y="1060" width="1920" height="4" fill="#0e7fb8" opacity="0.6"/>
+  <rect x="0" y="1060" width="420" height="4" fill="#8df3ff"/>
+</svg>

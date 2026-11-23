@@ -1,0 +1,46 @@
+# tomos :: grub theme
+title-text: ""
+desktop-image: "background.png"
+desktop-color: "#04070d"
+terminal-font: "Unifont Regular 16"
+terminal-left: "0"
+terminal-top: "0"
+terminal-width: "100%"
+terminal-height: "100%"
+terminal-border: "0"
+
++ boot_menu {
+    left = 18%
+    top = 39%
+    width = 42%
+    height = 32%
+    item_font = "Unifont Regular 16"
+    item_color = "#7fa8bd"
+    selected_item_color = "#eafeff"
+    item_height = 34
+    item_padding = 10
+    item_spacing = 8
+    selected_item_pixmap_style = "select_*.png"
+    icon_width = 0
+    icon_height = 0
+}
+
++ label {
+    left = 0
+    top = 82%
+    width = 100%
+    align = "center"
+    color = "#2b7f9e"
+    font = "Unifont Regular 16"
+    text = "enter boot   |   e edit   |   c console"
+}
+
++ label {
+    left = 0
+    top = 87%
+    width = 100%
+    align = "center"
+    color = "#17556d"
+    font = "Unifont Regular 16"
+    text = "tomos 1.0 neon   |   hyprland live"
+}

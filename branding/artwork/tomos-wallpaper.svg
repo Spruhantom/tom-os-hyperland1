@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="3840" height="2160" viewBox="0 0 3840 2160">
+  <title>tomos wallpaper</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0.85" y2="1">
+      <stop offset="0" stop-color="#04070d"/>
+      <stop offset="0.55" stop-color="#050d18"/>
+      <stop offset="1" stop-color="#020509"/>
+    </linearGradient>
+    <radialGradient id="bloom" cx="0.62" cy="0.42" r="0.55">
+      <stop offset="0" stop-color="#0b6ea8" stop-opacity="0.55"/>
+      <stop offset="0.55" stop-color="#073a5c" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#020509" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="gridfade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#22dcff" stop-opacity="0.20"/>
+      <stop offset="1" stop-color="#22dcff" stop-opacity="0.02"/>
+    </linearGradient>
+    <linearGradient id="core" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#d6fdff"/>
+      <stop offset="0.5" stop-color="#25ddff"/>
+      <stop offset="1" stop-color="#0a74cf"/>
+    </linearGradient>
+    <linearGradient id="rule" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#25ddff"/>
+      <stop offset="1" stop-color="#25ddff" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="3840" height="2160" fill="url(#bg)"/>
+  <rect width="3840" height="2160" fill="url(#bloom)"/>
+
+  <!-- horizon grid -->
+  <g stroke="url(#gridfade)" stroke-width="2">
+    <path d="M0 1180 H3840 M0 1300 H3840 M0 1440 H3840 M0 1600 H3840
+             M0 1790 H3840 M0 2010 H3840 M0 2160"/>
+    <path d="M120 1180 L-420 2160 M520 1180 L60 2160 M920 1180 L540 2160
+             M1320 1180 L1020 2160 M1720 1180 L1500 2160 M2120 1180 L1980 2160
+             M2520 1180 L2460 2160 M2920 1180 L2940 2160 M3320 1180 L3420 2160
+             M3720 1180 L3900 2160"/>
+  </g>
+
+  <!-- glow bed behind the mark -->
+  <ellipse cx="2380" cy="900" rx="760" ry="700" fill="#0a5f92" opacity="0.22"/>
+  <ellipse cx="2380" cy="900" rx="470" ry="430" fill="#1189c4" opacity="0.16"/>
+
+  <g transform="translate(2380 900) scale(0.92) translate(-512 -512)">
+    <path d="M512 172 L806 342 L806 682 L512 852 L218 682 L218 342 Z"
+          fill="none" stroke="#00c8ff" stroke-width="26" opacity="0.08"/>
+    <path d="M512 172 L806 342 L806 682 L512 852 L218 682 L218 342 Z"
+          fill="none" stroke="#00d0ff" stroke-width="16" opacity="0.18"/>
+    <path d="M512 172 L806 342 L806 682 L512 852 L218 682 L218 342 Z"
+          fill="none" stroke="#3ae6ff" stroke-width="9" opacity="0.45"/>
+    <path d="M512 172 L806 342 L806 682 L512 852 L218 682 L218 342 Z"
+          fill="none" stroke="#cdfcff" stroke-width="3.5"/>
+    <path d="M512 258 L734 386 L734 638 L512 766 L290 638 L290 386 Z"
+          fill="none" stroke="#0e7fb8" stroke-width="2" opacity="0.5"/>
+    <g stroke-linecap="round" fill="none">
+      <path d="M344 392 H680 M512 392 V716" stroke="#00d5ff" stroke-width="52" opacity="0.10"/>
+      <path d="M344 392 H680 M512 392 V716" stroke="#35e4ff" stroke-width="32" opacity="0.24"/>
+      <path d="M344 392 H680 M512 392 V716" stroke="url(#core)" stroke-width="17"/>
+      <path d="M344 392 H680 M512 392 V716" stroke="#ecfeff" stroke-width="4" opacity="0.9"/>
+    </g>
+  </g>
+
+  <!-- wordmark -->
+  <g font-family="DejaVu Sans Mono" fill="none">
+    <text x="300" y="1740" font-size="215" letter-spacing="26" fill="#0a86c4" opacity="0.35">tomos</text>
+    <text x="300" y="1740" font-size="215" letter-spacing="26" fill="#8df3ff" opacity="0.55">tomos</text>
+    <text x="300" y="1740" font-size="215" letter-spacing="26" fill="#eafeff">tomos</text>
+  </g>
+
+  <rect x="304" y="1802" width="620" height="3" fill="url(#rule)"/>
+  <text x="304" y="1880" font-family="DejaVu Sans Mono" font-size="54"
+        letter-spacing="14" fill="#3ea8cc" opacity="0.95">HYPRLAND · NEON</text>
+  <text x="304" y="1960" font-family="DejaVu Sans Mono" font-size="40"
+        letter-spacing="10" fill="#1f6d8d">v1.0 neon</text>
+
+  <!-- corner ticks -->
+  <g stroke="#25ddff" stroke-width="3" opacity="0.5">
+    <path d="M120 120 H240 M120 120 V240"/>
+    <path d="M3720 120 H3600 M3720 120 V240"/>
+    <path d="M120 2040 H240 M120 2040 V1920"/>
+    <path d="M3720 2040 H3600 M3720 2040 V1920"/>
+  </g>
+</svg>

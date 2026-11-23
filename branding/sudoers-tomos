@@ -1,0 +1,2 @@
+# tomos :: live session runs unprivileged but needs admin without friction
+%sudo ALL=(ALL:ALL) NOPASSWD: ALL

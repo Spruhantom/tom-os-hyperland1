@@ -1,0 +1,53 @@
+# tomos :: plymouth neon splash
+# Draws the tomos mark, pulsing wordmark and a sweeping neon scan line.
+
+ScreenWidth = Window.GetWidth();
+ScreenHeight = Window.GetHeight();
+
+logo = Image("logo.png");
+logo_sprite = Sprite(logo);
+logo_x = (ScreenWidth - logo.GetWidth()) / 2;
+logo_y = (ScreenHeight - logo.GetHeight()) / 2 - 70;
+logo_sprite.SetPosition(logo_x, logo_y, 1);
+
+title = Sprite();
+title.SetText("tomos", "DejaVu Sans Mono 36", Color(0.90, 0.99, 1.00, 1.0), "center");
+title.SetPosition(ScreenWidth / 2, logo_y + logo.GetHeight() + 58, 2);
+
+tagline = Sprite();
+tagline.SetText("neon desktop", "DejaVu Sans Mono 12", Color(0.20, 0.68, 0.88, 1.0), "center");
+tagline.SetPosition(ScreenWidth / 2, logo_y + logo.GetHeight() + 96, 2);
+
+bar_bg = Image("bar-bg.png");
+bar_sprite = Sprite(bar_bg);
+bar_x = (ScreenWidth - bar_bg.GetWidth()) / 2;
+bar_y = logo_y + logo.GetHeight() + 160;
+bar_sprite.SetPosition(bar_x, bar_y, 2);
+
+scan = Image("scan.png");
+scan_sprite = Sprite(scan);
+scan_sprite.SetOpacity(0.95);
+
+status = Sprite();
+status.SetText("starting up", "DejaVu Sans Mono 11", Color(0.18, 0.54, 0.70, 1.0), "center");
+status.SetPosition(ScreenWidth / 2, bar_y + 52, 2);
+
+progress = 0.0;
+fun refresh() {
+    progress = progress + 0.004;
+    if (progress > 1.0) {
+        progress = 0.0;
+    }
+    wave = progress * 2.0;
+    if (wave > 1.0) {
+        wave = 2.0 - wave;
+    }
+    scan_sprite.SetX(bar_x + wave * (bar_bg.GetWidth() - scan.GetWidth()));
+    scan_sprite.SetY(bar_y - (scan.GetHeight() - bar_bg.GetHeight()) / 2);
+}
+Plymouth.SetRefreshFunction(refresh);
+
+fun update_status(text) {
+    status.SetText(text, "DejaVu Sans Mono 11", Color(0.18, 0.54, 0.70, 1.0), "center");
+}
+Plymouth.SetUpdateStatusFunction(update_status);

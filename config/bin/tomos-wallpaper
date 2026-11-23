@@ -1,0 +1,139 @@
+#!/usr/bin/env bash
+# tomos :: tomos-wallpaper — cycle the wallpapers shipped in the image.
+#
+# The Caelestia shell draws the wallpaper (Hyprland only blanks the background),
+# so a change has to go through `caelestia wallpaper -f`, which repaints it and
+# records the choice in ~/.local/state/caelestia/wallpaper/path.txt.
+#
+# The palette does NOT follow the image: the image ships the static catppuccin
+# mocha scheme (see ~/.local/state/caelestia/scheme.json), so the bar and the
+# launcher stay catppuccin whatever is on the desktop. Switch the scheme to
+# dynamic (`caelestia scheme set dynamic`) to derive colours per wallpaper.
+#
+#   tomos-wallpaper             next wallpaper in the rotation (Super+W)
+#   tomos-wallpaper --list      print the rotation, marking the current one
+#   tomos-wallpaper --set NAME  pick one by file name (no extension is fine)
+#   tomos-wallpaper --current   print what the shell is showing
+#
+# The rendered tomos-neon.png is the default and first in the rotation; the
+# shipped JPEG alternates follow it. The live session's own branding
+# (tomos-neon-live.png) is deliberately not in the rotation: an installed system
+# must never advertise itself as live media.
+set -euo pipefail
+
+DIR="${TOMOS_WALLPAPER_DIR:-/usr/share/tomos/wallpapers}"
+STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}"
+STATE="$STATE_DIR/caelestia/wallpaper/path.txt"
+# The shell records its choice in caelestia's state; this file is the fallback
+# for sessions where the CLI could not write it (and what cycling reads when the
+# state is missing), so the rotation never sticks on one image.
+STATE_OWN="$STATE_DIR/tomos/wallpaper"
+DEFAULT="$DIR/tomos-neon.png"
+
+die() {
+	echo "tomos-wallpaper: $*" >&2
+	exit 1
+}
+
+notify() {
+	command -v notify-send >/dev/null 2>&1 && notify-send -a tomos -t 2000 "Wallpaper" "$1" >/dev/null 2>&1 || true
+}
+
+# The rotation: the default first, then the alternates sorted by name.
+rotation() {
+	[ -f "$DEFAULT" ] && printf '%s\n' "$DEFAULT"
+	local f
+	for f in "$DIR"/*; do
+		case "$f" in
+			*.png | *.jpg | *.jpeg | *.webp) ;;
+			*) continue ;;
+		esac
+		[ "$f" = "$DEFAULT" ] && continue
+		case "$(basename "$f")" in
+			*-live.*) continue ;;
+		esac
+		printf '%s\n' "$f"
+	done
+}
+
+current() {
+	if [ -s "$STATE" ]; then
+		cat "$STATE"
+	elif [ -s "$STATE_OWN" ]; then
+		cat "$STATE_OWN"
+	fi
+}
+
+apply() {
+	local path="$1"
+	[ -f "$path" ] || die "no such wallpaper: $path"
+	if command -v caelestia >/dev/null 2>&1 && caelestia wallpaper -f "$path" >/dev/null 2>&1; then
+		:
+	elif command -v swaybg >/dev/null 2>&1; then
+		# No shell CLI (e.g. a bare Hyprland session): fall back to a layer-surface
+		# wallpaper. Replacing the old instance keeps this idempotent.
+		pkill -x swaybg 2>/dev/null || true
+		setsid swaybg -m fill -i "$path" >/dev/null 2>&1 &
+	else
+		die "neither caelestia nor swaybg is available to set a wallpaper"
+	fi
+	mkdir -p "$(dirname "$STATE_OWN")" 2>/dev/null || true
+	printf '%s\n' "$path" >"$STATE_OWN" 2>/dev/null || true
+	echo "$path"
+}
+
+pretty() {
+	local base
+	base="$(basename "$1")"
+	base="${base%.*}"
+	base="${base#tomos-neon-}"
+	base="${base#[0-9]}"
+	[ "$base" = "tomos-neon" ] && base="neon"
+	printf '%s\n' "${base//-/ }"
+}
+
+case "${1:-}" in
+--list)
+	cur="$(current)"
+	rotation | while IFS= read -r f; do
+		[ "$f" = "$cur" ] && mark=" *" || mark=""
+		printf '%-34s %s%s\n' "$(basename "$f")" "$(pretty "$f")" "$mark"
+	done
+	;;
+--current)
+	cur="$(current)"
+	[ -n "$cur" ] && echo "$cur" || echo "(none: the shell is using its own default)"
+	;;
+--set)
+	[ $# -ge 2 ] || die "usage: tomos-wallpaper --set NAME"
+	want="$2"
+	path=""
+	while IFS= read -r f; do
+		base="$(basename "$f")"
+		if [ "$f" = "$want" ] || [ "$base" = "$want" ] || [ "${base%.*}" = "$want" ]; then
+			path="$f"
+			break
+		fi
+	done < <(rotation)
+	[ -n "$path" ] || die "not in the rotation: $want (try --list)"
+	apply "$path" >/dev/null
+	notify "$(pretty "$path")"
+	;;
+-h | --help)
+	sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'
+	;;
+"")
+	mapfile -t WALLS < <(rotation)
+	[ "${#WALLS[@]}" -gt 0 ] || die "no wallpapers in $DIR"
+	cur="$(current)"
+	next=0
+	for i in "${!WALLS[@]}"; do
+		[ "${WALLS[$i]}" = "$cur" ] && next=$(( (i + 1) % ${#WALLS[@]} ))
+	done
+	apply "${WALLS[$next]}" >/dev/null
+	notify "$(pretty "${WALLS[$next]}")"
+	;;
+*)
+	die "unknown option: $1 (try --help)"
+	;;
+esac

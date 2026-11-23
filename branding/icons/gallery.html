@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>tomos · custom icon set</title>
+<style>
+  :root {
+    --ink: #eafeff;
+    --dim: #7fa8bd;
+    --accent: #25ddff;
+    --line: #0e2c40;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    background:
+      radial-gradient(900px 600px at 60% 20%, rgba(11,110,168,.28), transparent 70%),
+      linear-gradient(160deg, #04070d 0%, #050d18 55%, #020509 100%);
+    color: var(--ink);
+    font-family: "DejaVu Sans Mono", ui-monospace, monospace;
+    padding: 56px 40px 72px;
+  }
+  header { max-width: 1240px; margin: 0 auto 44px; }
+  h1 {
+    margin: 0;
+    font-size: clamp(40px, 6vw, 64px);
+    font-weight: 500;
+    letter-spacing: .16em;
+  }
+  .sub {
+    margin: 10px 0 0;
+    color: #3ea8cc;
+    font-size: 13px;
+    letter-spacing: .3em;
+    text-transform: uppercase;
+  }
+  .rule {
+    height: 2px; margin-top: 26px; max-width: 620px;
+    background: linear-gradient(90deg, var(--accent), transparent);
+  }
+  .grid {
+    max-width: 1240px; margin: 0 auto;
+    display: grid; gap: 26px;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  }
+  .card {
+    background: rgba(4,16,27,.82);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 26px 24px 22px;
+    position: relative;
+    transition: border-color .2s, transform .2s, box-shadow .2s;
+  }
+  .card::before {
+    content: ""; position: absolute; inset: 0; border-radius: 14px;
+    background: radial-gradient(320px 200px at 50% 0%, rgba(37,221,255,.10), transparent 70%);
+    pointer-events: none;
+  }
+  .card:hover {
+    border-color: #1f6d8d;
+    transform: translateY(-3px);
+    box-shadow: 0 18px 40px -24px rgba(37,221,255,.55);
+  }
+  .card img { display: block; width: 100%; max-width: 220px; margin: 0 auto 20px; }
+  .name { font-size: 19px; letter-spacing: .12em; }
+  .note { margin-top: 6px; font-size: 12px; letter-spacing: .08em; color: var(--dim); }
+  footer {
+    max-width: 1240px; margin: 52px auto 0;
+    display: flex; flex-wrap: wrap; gap: 18px 30px; align-items: center;
+    font-size: 12px; letter-spacing: .08em; color: #2b7f9e;
+  }
+  .chips { display: flex; gap: 8px; }
+  .chip { width: 26px; height: 26px; border-radius: 6px; border: 1px solid #123a52; }
+  .hint { margin-left: auto; color: #1f6d8d; }
+</style>
+</head>
+<body>
+  <header>
+    <h1>tomos</h1>
+    <p class="sub">custom icon set · 1.0 neon</p>
+    <div class="rule"></div>
+  </header>
+
+  <main class="grid">
+    <article class="card">
+      <img src="tomos-installer.svg" alt="Installer icon: download arrow above an install tray">
+      <div class="name">installer</div>
+      <div class="note">install to disk</div>
+    </article>
+    <article class="card">
+      <img src="tomos-terminal.svg" alt="Terminal icon: chevron prompt in a window frame">
+      <div class="name">terminal</div>
+      <div class="note">shell session</div>
+    </article>
+    <article class="card">
+      <img src="tomos-files.svg" alt="Files icon: folder with a small hex mark">
+      <div class="name">files</div>
+      <div class="note">home + volumes</div>
+    </article>
+    <article class="card">
+      <img src="tomos-browser.svg" alt="Browser icon: neon globe with meridian and equator">
+      <div class="name">browser</div>
+      <div class="note">web</div>
+    </article>
+    <article class="card">
+      <img src="tomos-settings.svg" alt="Settings icon: three sliders with lit knobs">
+      <div class="name">settings</div>
+      <div class="note">system + shell</div>
+    </article>
+    <article class="card">
+      <img src="tomos-editor.svg" alt="Editor icon: document with folded corner and text lines">
+      <div class="name">editor</div>
+      <div class="note">documents</div>
+    </article>
+    <article class="card">
+      <img src="tomos-video.svg" alt="Video icon: play triangle">
+      <div class="name">video</div>
+      <div class="note">film + media</div>
+    </article>
+    <article class="card">
+      <img src="tomos-images.svg" alt="Images icon: framed picture with sun and hills">
+      <div class="name">images</div>
+      <div class="note">photos</div>
+    </article>
+    <article class="card">
+      <img src="tomos-archive.svg" alt="Archive icon: parcel with a lid seam and a tape band">
+      <div class="name">archive</div>
+      <div class="note">packs + extraction</div>
+    </article>
+    <article class="card">
+      <img src="tomos-reader.svg" alt="Reader icon: open book">
+      <div class="name">reader</div>
+      <div class="note">pdf + pages</div>
+    </article>
+    <article class="card">
+      <img src="tomos-audio.svg" alt="Audio icon: speaker with two sound arcs">
+      <div class="name">audio</div>
+      <div class="note">volume + mixing</div>
+    </article>
+    <article class="card">
+      <img src="tomos-bluetooth.svg" alt="Bluetooth icon: the bluetooth rune">
+      <div class="name">bluetooth</div>
+      <div class="note">wireless devices</div>
+    </article>
+    <article class="card">
+      <img src="tomos-disks.svg" alt="Disks icon: drive bay with an activity light">
+      <div class="name">disks</div>
+      <div class="note">partitions + images</div>
+    </article>
+    <article class="card">
+      <img src="tomos-passwords.svg" alt="Passwords icon: key">
+      <div class="name">passwords</div>
+      <div class="note">keys + secrets</div>
+    </article>
+    <article class="card">
+      <img src="tomos-vms.svg" alt="Virtual machines icon: display with a cube inside">
+      <div class="name">vms</div>
+      <div class="note">machines + qemu</div>
+    </article>
+    <article class="card">
+      <img src="tomos-monitor.svg" alt="Monitor icon: gauge with a needle and ticks">
+      <div class="name">monitor</div>
+      <div class="note">processes + load</div>
+    </article>
+    <article class="card">
+      <img src="tomos-calculator.svg" alt="Calculator icon: display panel above round keys">
+      <div class="name">calculator</div>
+      <div class="note">maths</div>
+    </article>
+  </main>
+
+  <footer>
+    <span>palette</span>
+    <div class="chips">
+      <div class="chip" style="background:#04070d"></div>
+      <div class="chip" style="background:#0a2439"></div>
+      <div class="chip" style="background:#0a86c4"></div>
+      <div class="chip" style="background:#25ddff"></div>
+      <div class="chip" style="background:#eafeff"></div>
+    </div>
+    <span>hex plate + cyan stroke, drawn at 512 × 512</span>
+    <span class="hint">sources: branding/icons/*.svg</span>
+  </footer>
+</body>
+</html>

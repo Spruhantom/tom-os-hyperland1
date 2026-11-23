@@ -1,0 +1,16 @@
+[Unit]
+Description=tomos live session setup
+DefaultDependencies=no
+After=systemd-sysusers.service systemd-tmpfiles-setup.service local-fs.target
+Before=getty@tty1.service getty@tty2.service systemd-user-sessions.service
+ConditionPathExists=!/run/tomos-live-ready
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/tomos-live-setup
+ExecStartPost=/usr/bin/touch /run/tomos-live-ready
+StandardOutput=journal+console
+
+[Install]
+WantedBy=sysinit.target

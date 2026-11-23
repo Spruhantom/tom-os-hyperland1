@@ -1,0 +1,7 @@
+#!/bin/sh
+# tomos :: live-session apps
+# Only on the live medium (live-boot mounts the image under /run/live); an
+# installed system must never open the installer by itself.
+[ -e /run/live/medium ] || exit 0
+command -v tomos-installer >/dev/null 2>&1 || exit 0
+exec tomos-installer

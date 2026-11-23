@@ -1,0 +1,20 @@
+# build caches, rootfs and finished artifacts. The guide PDF and its two
+# generators are deliverables, so they are re-included (git cannot re-include
+# a file whose parent directory is excluded, hence the /* globs). The ISO and
+# the captured frames stay out of the repo.
+/work/*
+!/work/doc-shots.py
+!/work/make-guide.py
+/out/*
+!/out/tomos-guide.pdf
+/.tools/
+
+# Freebuff Desktop metadata (see .freebuff/.gitignore)
+/.freebuff/
+
+# vendored shell sources: built by build/20-customize.sh, too big for the repo
+/vendor/caelestia-shell/
+/vendor/quickshell/
+/vendor/caelestia-cli/
+/vendor/m3shapes/
+/vendor/cava/

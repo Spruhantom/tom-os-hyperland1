@@ -1,0 +1,22 @@
+# The tomos icon set, one mark per line. This file is the single owner of the
+# list: build/20-customize.sh installs and renders these, build/check-icons.py
+# checks legibility and distinctness for these, and the boot harness
+# (work/live-session-test.py) asserts these. Add a mark here and to the wiring
+# table in build/20-customize.sh.
+installer
+terminal
+files
+browser
+settings
+editor
+video
+images
+archive
+reader
+audio
+bluetooth
+disks
+passwords
+vms
+monitor
+calculator

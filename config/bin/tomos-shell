@@ -1,0 +1,37 @@
+#!/bin/sh
+# tomos :: start the caelestia shell
+#
+# The shell is drawn by quickshell (config installed system-wide by the build in
+# /etc/xdg/quickshell/caelestia). On the first login the tomos wallpaper is
+# adopted, so the shell starts on tomos artwork and derives its Material You
+# palette from it instead of Caelestia's own default image.
+
+# --no-plugins starts the shell with user plugins switched off (TOMOS_NO_PLUGINS=1,
+# read by services/Plugins.qml). It is the way back in when a plugin breaks the
+# session: run it once, fix or remove the plugin, then start normally.
+for arg in "$@"; do
+	case "$arg" in
+		--no-plugins) export TOMOS_NO_PLUGINS=1 ;;
+		*) echo "tomos-shell: unknown option $arg" >&2; exit 2 ;;
+	esac
+done
+
+WALL=/usr/share/tomos/wallpapers/tomos-neon.png
+if [ -e /run/tomos-live-ready ] && [ -f /usr/share/tomos/wallpapers/tomos-neon-live.png ]; then
+	WALL=/usr/share/tomos/wallpapers/tomos-neon-live.png
+fi
+
+pictures="${XDG_PICTURES_DIR:-$HOME/Pictures}/Wallpapers"
+state="${XDG_STATE_HOME:-$HOME/.local/state}/caelestia/wallpaper/path.txt"
+
+# seed only when the shell has never picked a wallpaper; after that the user's
+# choice is never overwritten
+if [ ! -e "$state" ] && command -v caelestia >/dev/null 2>&1; then
+	mkdir -p "$pictures" 2>/dev/null || true
+	if [ ! -s "$pictures/tomos-neon.png" ]; then
+		cp "$WALL" "$pictures/tomos-neon.png" 2>/dev/null || true
+	fi
+	caelestia wallpaper -f "$WALL" >/dev/null 2>&1 || true
+fi
+
+exec quickshell -c caelestia -n -d

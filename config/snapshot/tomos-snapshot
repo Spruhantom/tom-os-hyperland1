@@ -1,0 +1,153 @@
+#!/bin/bash
+# tomos-snapshot — btrfs snapshots of / and the GRUB entries to boot them.
+#
+# Snapshots live in the @snapshots subvolume mounted at /.snapshots, so a
+# snapshot of / never contains the other snapshots. They are writable, and each
+# one gets a GRUB entry under "tomos snapshots": booting one gives the system as
+# it was, to fix in place or copy work out of.
+#
+# /boot must be inside @ for the entries to work: they load the kernel from the
+# snapshot itself. On a separate ext4 /boot the entries are skipped, because a
+# snapshot would hold no kernel.
+set -euo pipefail
+
+SNAPSHOTS=/.snapshots
+SUBVOL=@snapshots
+KEEP=10
+
+usage() {
+	cat <<'EOF'
+tomos-snapshot create [label]   snapshot / now, prune the oldest, rewrite the menu
+tomos-snapshot list             what there is, oldest first
+tomos-snapshot pre-upgrade      what the apt hook runs
+EOF
+}
+
+die() {
+	echo "tomos-snapshot: $*" >&2
+	exit 1
+}
+
+need_btrfs() {
+	mountpoint -q "$SNAPSHOTS" ||
+		die "$SNAPSHOTS is not mounted — snapshots need a btrfs install"
+}
+
+# Snapshot names are timestamps, so a plain sort is chronological.
+names() {
+	find "$SNAPSHOTS" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' 2>/dev/null | sort
+}
+
+root_uuid() {
+	awk '$2 == "/" { print $1 }' /etc/fstab 2>/dev/null |
+		sed -n 's/^UUID=//p' | head -n1
+}
+
+# The snapshot this system was booted from, if any.
+booted_in() {
+	findmnt -no FSROOT / 2>/dev/null | sed "s#.*/$SUBVOL/##"
+}
+
+# Oldest first, until KEEP are left. The snapshot this system booted from is
+# never deleted: the next oldest goes in its place, so there are still KEEP.
+prune() {
+	local booted name excess
+	booted=$(booted_in || true)
+	local -a list
+	mapfile -t list < <(names)
+	excess=$((${#list[@]} - KEEP))
+	for name in "${list[@]}"; do
+		[ "$excess" -gt 0 ] || break
+		[ "$name" = "$booted" ] && continue
+		if btrfs subvolume delete "$SNAPSHOTS/$name" >/dev/null; then
+			echo "deleted $name"
+			excess=$((excess - 1))
+		fi
+	done
+}
+
+create() {
+	need_btrfs
+	local label=${1:-} name
+	name=$(date +%Y-%m-%dT%H-%M-%S)
+	if [ -n "$label" ]; then
+		name="$name-$(printf '%s' "$label" | tr -c 'a-zA-Z0-9\n' '-' | cut -c1-32)"
+	fi
+	btrfs subvolume snapshot / "$SNAPSHOTS/$name" >/dev/null
+	echo "created $name"
+	prune
+	grub
+}
+
+entry() {
+	local name=$1 kernel=$2 uuid=$3 title
+	# The name is the timestamp: 2026-11-26T12-00-00[-label].
+	title="${name:0:10} ${name:11:2}:${name:14:2}:${name:17:2}"
+	# Names longer than the 19-character timestamp carry "-<label>".
+	if [ "${#name}" -gt 19 ]; then
+		title="$title (${name:20})"
+	fi
+	printf '\tmenuentry "%s" --class tomos --class submenu {\n' "$title"
+	printf '\t\tinsmod btrfs\n'
+	printf '\t\tsearch --no-floppy --fs-uuid --set=root %s\n' "$uuid"
+	printf '\t\tlinux /%s/%s/boot/%s root=UUID=%s rootflags=subvol=%s/%s rw quiet splash\n' \
+		"$SUBVOL" "$name" "${kernel##*/}" "$uuid" "$SUBVOL" "$name"
+	printf '\t\tinitrd /%s/%s/boot/initrd.img-%s\n' "$SUBVOL" "$name" "${kernel#vmlinuz-}"
+	printf '\t}\n'
+}
+
+grub() {
+	need_btrfs
+	local uuid name kernel body=""
+	uuid=$(root_uuid)
+	[ -n "$uuid" ] || die "no UUID= entry for / in /etc/fstab"
+	mkdir -p /boot/grub
+	local -a list
+	mapfile -t list < <(names)
+	# Newest first: the most recent snapshot is the one to fall back to.
+	for name in $(printf '%s\n' "${list[@]}" | sort -r); do
+		[ -d "$SNAPSHOTS/$name" ] || continue
+		kernel=$(find "$SNAPSHOTS/$name/boot" -maxdepth 1 -name 'vmlinuz-*' -printf '%f\n' 2>/dev/null |
+			sort -V | tail -n1)
+		[ -n "$kernel" ] || continue
+		[ -f "$SNAPSHOTS/$name/boot/initrd.img-${kernel#vmlinuz-}" ] || continue
+		body+="$(entry "$name" "$kernel" "$uuid")"$'\n'
+	done
+	{
+		echo "# Written by tomos-snapshot; do not edit. /etc/grub.d/41_custom sources"
+		echo "# this file, so update-grub keeps these entries and drops deleted ones."
+		if [ -n "$body" ]; then
+			echo 'submenu "tomos snapshots" --class tomos {'
+			printf '%s' "$body"
+			echo '}'
+		fi
+	} >/boot/grub/custom.cfg
+}
+
+case "${1:-}" in
+create)
+	shift
+	create "${1:-}"
+	;;
+list)
+	need_btrfs
+	booted=$(booted_in || true)
+	for name in $(names); do
+		if [ "$name" = "$booted" ]; then
+			echo "$name  (running from this one)"
+		else
+			echo "$name"
+		fi
+	done
+	;;
+pre-upgrade)
+	# apt calls this before dpkg changes anything. Non-btrfs installs have no
+	# snapshots to take, and a failure here must never block a package change.
+	mountpoint -q "$SNAPSHOTS" || exit 0
+	create pre-upgrade >/dev/null
+	;;
+*)
+	usage
+	exit 2
+	;;
+esac

@@ -1,0 +1,8 @@
+# tomos :: login shell
+[ -f "$HOME/.bashrc" ] && . "$HOME/.bashrc"
+
+# greetd + TDM start Hyprland; this profile only decorates plain shells.
+if [ -z "$TOMOS_FASTFETCH" ] && command -v fastfetch >/dev/null 2>&1; then
+	export TOMOS_FASTFETCH=1
+	fastfetch --config /etc/fastfetch/config.jsonc 2>/dev/null || true
+fi

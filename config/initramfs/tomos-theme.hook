@@ -1,0 +1,17 @@
+#!/bin/sh
+# tomos :: copy the neon splash into the initramfs
+PREREQ="plymouth"
+prereqs() { echo "$PREREQ"; }
+case "$1" in
+prereqs)
+	prereqs
+	exit 0
+	;;
+esac
+
+. /usr/share/initramfs-tools/hook-functions
+
+if [ -d /usr/share/plymouth/themes/tomos ]; then
+	mkdir -p "$DESTDIR/usr/share/plymouth/themes/tomos"
+	cp -a /usr/share/plymouth/themes/tomos/. "$DESTDIR/usr/share/plymouth/themes/tomos/"
+fi

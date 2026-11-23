@@ -1,0 +1,40 @@
+# tomos :: bash
+[[ $- != *i* ]] && return
+
+HISTCONTROL=ignoreboth
+HISTSIZE=20000
+HISTFILESIZE=40000
+shopt -s checkwinsize histappend
+
+case "$TERM" in
+xterm*|rxvt*|alacritty*|kitty*|foot*) PROMPT_COMMAND='printf "\033]0;%s@%s: %s\007" "${USER}" "${HOSTNAME%%.*}" "${PWD/#$HOME/\~}"' ;;
+esac
+
+PS1='\[\e[38;2;37;221;255m\]\u\[\e[38;2;70;116;138m\]@\[\e[38;2;141;243;255m\]\h\[\e[0m\] \[\e[38;2;47;184;255m\]\w\[\e[0m\] \[\e[38;2;37;221;255m\]❯\[\e[0m\] '
+
+# neon file colours
+export LS_COLORS='rs=0:di=38;2;37;221;255:ln=38;2;141;243;255:mh=00:pi=38;2;47;184;255:so=38;2;75;224;192:do=38;2;75;224;192:bd=38;2;255;209;102:cd=38;2;255;209;102:or=38;2;255;107;139:ex=38;2;75;224;192:*.tar=38;2;255;209;102:*.zip=38;2;255;209;102:*.png=38;2;141;243;255:*.jpg=38;2;141;243;255:*.svg=38;2;141;243;255:*.conf=38;2;159;232;255:*.sh=38;2;75;224;192:*.md=38;2;207;233;255'
+
+alias ls='ls --color=auto --group-directories-first'
+alias ll='ls -lh'
+alias la='ls -lah'
+alias lt='ls -l --sort=time'
+alias grep='grep --color=auto'
+alias ip='ip -color=auto'
+alias ff='fastfetch'
+alias neofetch='fastfetch'
+alias sys='sudo systemctl'
+alias pkg='sudo apt'
+alias ..='cd ..'
+alias ...='cd ../..'
+alias ports='ss -tulpn'
+
+command -v direnv >/dev/null && eval "$(direnv hook bash)"
+[ -f /usr/share/bash-completion/bash_completion ] && . /usr/share/bash-completion/bash_completion
+
+# tomos :: the wordmark on every interactive shell (graphs are not drawn for
+# non-interactive or nested shells)
+if [ -n "$PS1" ] && [ -z "$TOMOS_FASTFETCH" ] && command -v fastfetch >/dev/null 2>&1; then
+	export TOMOS_FASTFETCH=1
+	fastfetch --config /etc/fastfetch/config.jsonc 2>/dev/null || true
+fi

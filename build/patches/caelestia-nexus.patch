@@ -1,0 +1,969 @@
+--- a/modules/nexus/PageCompRegistry.qml
++++ b/modules/nexus/PageCompRegistry.qml
+@@ -95,10 +95,20 @@
+ 
+         // System
+         Component {
+-            PlaceholderComp {}
++            // Updates
++            StackPage {
++                Component {
++                    UpdatesPage {}
++                }
++            }
+         },
+         Component {
+-            PlaceholderComp {}
++            // Plugins
++            StackPage {
++                Component {
++                    PluginsPage {}
++                }
++            }
+         },
+ 
+         // Shell
+--- a/modules/nexus/pages/AboutPage.qml
++++ b/modules/nexus/pages/AboutPage.qml
+@@ -12,8 +12,7 @@
+ PageBase {
+     id: root
+ 
+-    // Plugin support is not wired up yet; always 0 for now
+-    readonly property int pluginCount: 0
++    readonly property int pluginCount: Plugins.activeCount
+ 
+     property string quickshellVersion
+     property string cliVersion
+--- a/modules/nexus/pages/LanguageAndRegion.qml
++++ b/modules/nexus/pages/LanguageAndRegion.qml
+@@ -1,6 +1,7 @@
+ import QtQuick
+ import QtQuick.Layouts
+ import Quickshell
++import Caelestia
+ import Caelestia.Config
+ import Caelestia.I18n
+ import qs.components
+@@ -59,6 +60,49 @@
+         }
+     ]
+ 
++    property var weatherResults: []
++    property string weatherSearchStatus: ""
++
++    function searchWeatherLocation(query: string): void {
++        const name = query.trim();
++
++        if (!name)
++            return;
++
++        root.weatherSearchStatus = Tr.tr("Searching…");
++        root.weatherResults = [];
++
++        const lang = Qt.locale().name.split("_")[0] || "en";
++        const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(name)}&count=5&language=${lang}&format=json`;
++
++        Requests.get(url, text => {
++            let json;
++
++            try {
++                json = JSON.parse(text);
++            } catch (error) {
++                root.weatherSearchStatus = Tr.tr("Could not search for that place");
++                return;
++            }
++
++            root.weatherResults = (json.results ?? []).map(result => ({
++                name: result.name,
++                detail: [result.admin1, result.country].filter(Boolean).join(", "),
++                latitude: result.latitude,
++                longitude: result.longitude
++            }));
++
++            root.weatherSearchStatus = root.weatherResults.length ? "" : Tr.tr("No places found");
++        }, error => root.weatherSearchStatus = Tr.tr("Could not search for that place"));
++    }
++
++    function setWeatherLocation(result: var): void {
++        GlobalConfig.services.weatherLocation = `${result.latitude},${result.longitude}`;
++        root.weatherResults = [];
++        root.weatherSearchStatus = "";
++        weatherSearch.clear();
++    }
++
+     title: Tr.tr("Language & region")
+ 
+     ColumnLayout {
+@@ -112,41 +156,94 @@
+             text: Tr.tr("Weather")
+         }
+ 
+-        // Placeholder until the map-based location picker lands
++        // Current location plus a place search; picking a result stores its
++        // coordinates, which the Weather service turns into the forecast.
+         ConnectedRect {
+             Layout.fillWidth: true
+             first: true
+             last: true
+-            implicitHeight: comingSoon.implicitHeight + Tokens.padding.extraLarge * 2
++            implicitHeight: weatherLocation.implicitHeight + Tokens.padding.largeIncreased * 2
+ 
+             ColumnLayout {
+-                id: comingSoon
++                id: weatherLocation
++
++                anchors.left: parent.left
++                anchors.right: parent.right
++                anchors.verticalCenter: parent.verticalCenter
++                anchors.leftMargin: Tokens.padding.largeIncreased
++                anchors.rightMargin: Tokens.padding.largeIncreased
++                spacing: Tokens.spacing.medium
++
++                RowLayout {
++                    Layout.fillWidth: true
++                    spacing: Tokens.spacing.medium
++
++                    MaterialIcon {
++                        text: "location_on"
++                        color: Colours.palette.m3onSurfaceVariant
++                        fontStyle: Tokens.font.icon.medium
++                    }
+ 
+-                anchors.centerIn: parent
+-                width: parent.width - Tokens.padding.largeIncreased * 2
+-                spacing: Tokens.padding.extraSmall
+-
+-                MaterialIcon {
+-                    Layout.alignment: Qt.AlignHCenter
+-                    text: "map"
+-                    color: Colours.palette.m3outlineVariant
+-                    fontStyle: Tokens.font.icon.extraLarge
++                    ColumnLayout {
++                        Layout.fillWidth: true
++                        spacing: 0
++
++                        StyledText {
++                            Layout.fillWidth: true
++                            text: Weather.city || Tr.tr("Automatic")
++                            font: Tokens.font.body.small
++                            elide: Text.ElideRight
++                        }
++
++                        StyledText {
++                            Layout.fillWidth: true
++                            text: GlobalConfig.services.weatherLocation ? Weather.loc : Tr.tr("Chosen from your network address")
++                            color: Colours.palette.m3outline
++                            font: Tokens.font.label.small
++                            elide: Text.ElideRight
++                        }
++                    }
+                 }
+ 
+-                StyledText {
+-                    Layout.alignment: Qt.AlignHCenter
+-                    text: Tr.tr("Location picker coming soon")
+-                    color: Colours.palette.m3outlineVariant
+-                    font: Tokens.font.title.small
++                StyledTextField {
++                    id: weatherSearch
++
++                    Layout.fillWidth: true
++                    placeholderText: Tr.tr("Search for a city")
++                    leadingIcon: "search"
++                    onAccepted: root.searchWeatherLocation(text)
+                 }
+ 
+                 StyledText {
+                     Layout.fillWidth: true
+-                    horizontalAlignment: Text.AlignHCenter
+-                    wrapMode: Text.WordWrap
+-                    text: Tr.tr("Choose your weather location on a map in a future update")
+-                    color: Colours.palette.m3outlineVariant
+-                    font: Tokens.font.body.small
++                    visible: root.weatherSearchStatus !== ""
++                    text: root.weatherSearchStatus
++                    color: Colours.palette.m3outline
++                    font: Tokens.font.label.small
++                }
++
++                Repeater {
++                    model: root.weatherResults
++
++                    RowButton {
++                        required property var modelData
++
++                        Layout.fillWidth: true
++                        icon: "place"
++                        text: modelData.name
++                        subtext: modelData.detail
++                        trailingIcon: "check"
++                        onClicked: root.setWeatherLocation(modelData)
++                    }
++                }
++
++                RowButton {
++                    Layout.fillWidth: true
++                    icon: "my_location"
++                    text: Tr.tr("Use automatic location")
++                    subtext: Tr.tr("Detect the location from your network address")
++                    disabled: !GlobalConfig.services.weatherLocation
++                    onClicked: GlobalConfig.services.weatherLocation = ""
+                 }
+             }
+         }
+--- a/modules/nexus/pages/panels/TaskbarPanel.qml
++++ b/modules/nexus/pages/panels/TaskbarPanel.qml
+@@ -39,6 +39,16 @@
+         }
+ 
+         StepperRow {
++            label: Tr.tr("Bar size")
++            subtext: Tr.tr("Thickness of the bar on its short edge")
++            value: TokenConfig.sizes.bar.innerWidth
++            from: 28
++            to: 60
++            stepSize: 2
++            onMoved: v => TokenConfig.sizes.bar.innerWidth = v
++        }
++
++        StepperRow {
+             last: true
+             label: Tr.tr("Drag threshold")
+             subtext: Tr.tr("Pixels dragged before the bar reveals")
+--- /dev/null
++++ b/modules/nexus/pages/PluginsPage.qml
+@@ -0,0 +1,123 @@
++pragma ComponentBehavior: Bound
++
++import QtQuick
++import QtQuick.Layouts
++import Quickshell
++import Caelestia.Config
++import Caelestia.I18n
++import qs.components
++import qs.services
++import qs.utils
++import qs.modules.nexus.common
++
++PageBase {
++    id: root
++
++    title: Tr.tr("Plugins")
++
++    ColumnLayout {
++        anchors.horizontalCenter: parent.horizontalCenter
++        anchors.top: parent.top
++        width: root.cappedWidth
++        spacing: Tokens.spacing.extraSmall / 2
++
++        SectionHeader {
++            first: true
++            text: Tr.tr("Installed")
++        }
++
++        ConnectedRect {
++            Layout.fillWidth: true
++            first: true
++            last: Plugins.installed.length === 0
++            implicitHeight: empty.implicitHeight + Tokens.padding.extraLarge * 2
++            visible: Plugins.installed.length === 0
++
++            ColumnLayout {
++                id: empty
++
++                anchors.centerIn: parent
++                width: parent.width - Tokens.padding.largeIncreased * 2
++                spacing: Tokens.padding.extraSmall
++
++                MaterialIcon {
++                    Layout.alignment: Qt.AlignHCenter
++                    text: "extension_off"
++                    color: Colours.palette.m3outlineVariant
++                    fontStyle: Tokens.font.icon.extraLarge
++                }
++
++                StyledText {
++                    Layout.alignment: Qt.AlignHCenter
++                    text: Tr.tr("No plugins installed")
++                    color: Colours.palette.m3outlineVariant
++                    font: Tokens.font.title.small
++                }
++
++                StyledText {
++                    Layout.fillWidth: true
++                    horizontalAlignment: Text.AlignHCenter
++                    wrapMode: Text.WordWrap
++                    text: Tr.tr("Add a folder under %1 with a Main.qml inside it").arg(Paths.shortenHome(Plugins.dir))
++                    color: Colours.palette.m3outlineVariant
++                    font: Tokens.font.body.small
++                }
++            }
++        }
++
++        Repeater {
++            model: Plugins.installed
++
++            ToggleRow {
++                id: pluginRow
++
++                required property var modelData
++                required property int index
++
++                first: index === 0
++                last: index === Plugins.installed.length - 1
++                text: modelData.name
++                subtext: Plugins.errorFor(modelData.name) || (Plugins.isEnabled(modelData.name) ? Tr.tr("Enabled") : Tr.tr("Disabled"))
++                checked: Plugins.isEnabled(modelData.name)
++                onToggled: Plugins.setEnabled(modelData.name, checked)
++            }
++        }
++
++        SectionHeader {
++            text: Tr.tr("Manage")
++        }
++
++        RowButton {
++            first: true
++            icon: "folder_open"
++            text: Tr.tr("Open plugins folder")
++            subtext: Paths.shortenHome(Plugins.dir)
++            onClicked: Quickshell.execDetached(["xdg-open", Plugins.dir])
++        }
++
++        RowButton {
++            icon: "refresh"
++            text: Tr.tr("Reload plugins")
++            subtext: Tr.tr("Re-read plugin folders and restart enabled plugins")
++            onClicked: {
++                Plugins.refresh();
++                Plugins.reload();
++            }
++        }
++
++        RowButton {
++            icon: "shield"
++            text: Tr.tr("Safe mode")
++            subtext: Plugins.disabledAtStartup ? Tr.tr("On: no plugins were loaded this session") : Tr.tr("Start with tomos-shell --no-plugins")
++            disabled: true
++        }
++
++        RowButton {
++            last: true
++            icon: "help"
++            text: Tr.tr("Plugin format")
++            subtext: Tr.tr("One folder per plugin with a Main.qml, the folder name is the plugin name")
++            disabled: true
++        }
++    }
++}
+--- /dev/null
++++ b/modules/nexus/pages/UpdatesPage.qml
+@@ -0,0 +1,346 @@
++pragma ComponentBehavior: Bound
++
++import QtQuick
++import QtQuick.Layouts
++import Quickshell
++import Quickshell.Io
++import Caelestia.Config
++import Caelestia.I18n
++import qs.components
++import qs.services
++import qs.modules.nexus.common
++
++PageBase {
++    id: root
++
++    // Only apt systems are supported (tomos is Ubuntu-based); on anything else
++    // the check reports what the command said instead of inventing a result.
++    property bool checking: false
++    property bool upgrading: false
++    property bool refreshing: false
++    property string status: ""
++    property string log: ""
++    property var packageList: []
++    property string checkOutput: ""
++    property string checkError: ""
++
++    readonly property bool busy: checking || upgrading || refreshing
++    readonly property bool hasUpdates: packageList.length > 0
++
++    function parseUpgradable(text: string): var {
++        const result = [];
++
++        for (const line of text.split("\n")) {
++            const trimmed = line.trim();
++
++            if (!trimmed || trimmed.startsWith("Listing"))
++                continue;
++
++            // e.g. bash/noble-updates 5.2.21-2ubuntu4.1 amd64 [upgradable from: 5.2.21-2ubuntu4]
++            const match = trimmed.match(/^([^/\s]+)\/(\S+)\s+(\S+)\s+(\S+)\s+\[upgradable from:\s*([^\]]*)\]/);
++            if (match)
++                result.push({
++                    name: match[1],
++                    repo: match[2],
++                    version: match[3],
++                    arch: match[4],
++                    current: match[5]
++                });
++        }
++
++        return result;
++    }
++
++    function check(): void {
++        if (busy)
++            return;
++
++        checking = true;
++        status = Tr.tr("Checking for updates…");
++        checkProc.running = true;
++    }
++
++    function refreshLists(): void {
++        if (busy)
++            return;
++
++        refreshing = true;
++        status = Tr.tr("Refreshing package lists…");
++        refreshProc.running = true;
++    }
++
++    function upgradeAll(): void {
++        if (busy || !hasUpdates)
++            return;
++
++        upgrading = true;
++        log = "";
++        status = Tr.tr("Installing updates, this can take a few minutes…");
++        upgradeProc.running = true;
++    }
++
++    function appendLog(line: string): void {
++        // Keep the tail only; a full upgrade log can be thousands of lines
++        const lines = log ? log.split("\n") : [];
++        lines.push(line);
++
++        if (lines.length > 200)
++            lines.splice(0, lines.length - 200);
++
++        log = lines.join("\n");
++    }
++
++    title: Tr.tr("Updates")
++
++    Component.onCompleted: check()
++
++    ColumnLayout {
++        anchors.horizontalCenter: parent.horizontalCenter
++        anchors.top: parent.top
++        width: root.cappedWidth
++        spacing: Tokens.spacing.extraSmall / 2
++
++        // Status
++        SectionHeader {
++            first: true
++            text: Tr.tr("Status")
++        }
++
++        ConnectedRect {
++            Layout.fillWidth: true
++            first: true
++            last: true
++            implicitHeight: statusRow.implicitHeight + Tokens.padding.largeIncreased * 2
++
++            RowLayout {
++                id: statusRow
++
++                anchors.left: parent.left
++                anchors.right: parent.right
++                anchors.verticalCenter: parent.verticalCenter
++                anchors.leftMargin: Tokens.padding.largeIncreased
++                anchors.rightMargin: Tokens.padding.largeIncreased
++                spacing: Tokens.spacing.medium
++
++                MaterialIcon {
++                    text: root.busy ? "autorenew" : root.hasUpdates ? "system_update" : "check_circle"
++                    color: root.hasUpdates ? Colours.palette.m3primary : Colours.palette.m3onSurfaceVariant
++                    fontStyle: Tokens.font.icon.medium
++                }
++
++                ColumnLayout {
++                    Layout.fillWidth: true
++                    spacing: 0
++
++                    StyledText {
++                        Layout.fillWidth: true
++                        text: root.status || Tr.tr("Not checked yet")
++                        font: Tokens.font.body.small
++                        elide: Text.ElideRight
++                    }
++
++                    StyledText {
++                        Layout.fillWidth: true
++                        text: root.hasUpdates ? Tr.tr("%1 packages can be upgraded").arg(root.packageList.length) : Tr.tr("System packages from the configured apt repositories")
++                        color: Colours.palette.m3outline
++                        font: Tokens.font.label.small
++                        elide: Text.ElideRight
++                    }
++                }
++            }
++        }
++
++        // Actions
++        SectionHeader {
++            text: Tr.tr("Actions")
++        }
++
++        RowButton {
++            first: true
++            icon: "sync"
++            text: Tr.tr("Refresh package lists")
++            subtext: Tr.tr("Download the latest package index (needs sudo)")
++            disabled: root.busy
++            onClicked: root.refreshLists()
++        }
++
++        RowButton {
++            icon: "system_update"
++            text: Tr.tr("Check for updates")
++            subtext: Tr.tr("Compare installed packages with the available versions")
++            disabled: root.busy
++            onClicked: root.check()
++        }
++
++        RowButton {
++            last: true
++            icon: "download"
++            text: Tr.tr("Install all updates")
++            subtext: root.hasUpdates ? Tr.tr("Run apt-get upgrade for %1 packages").arg(root.packageList.length) : Tr.tr("Nothing to install")
++            disabled: root.busy || !root.hasUpdates
++            onClicked: root.upgradeAll()
++        }
++
++        // Packages
++        SectionHeader {
++            text: Tr.tr("Available updates")
++        }
++
++        ConnectedRect {
++            Layout.fillWidth: true
++            first: true
++            last: true
++            implicitHeight: noUpdates.implicitHeight + Tokens.padding.largeIncreased * 2
++            visible: !root.hasUpdates
++
++            StyledText {
++                id: noUpdates
++
++                anchors.left: parent.left
++                anchors.right: parent.right
++                anchors.verticalCenter: parent.verticalCenter
++                anchors.margins: Tokens.padding.largeIncreased
++                horizontalAlignment: Text.AlignHCenter
++                wrapMode: Text.WordWrap
++                text: Tr.tr("No upgradable packages")
++                color: Colours.palette.m3outlineVariant
++                font: Tokens.font.body.small
++            }
++        }
++
++        Repeater {
++            model: root.packageList
++
++            InfoRow {
++                required property var modelData
++                required property int index
++
++                first: index === 0
++                last: index === root.packageList.length - 1
++                icon: "package_2"
++                label: modelData.name
++                subtext: modelData.current ? Tr.tr("%1 → %2").arg(modelData.current).arg(modelData.version) : modelData.version
++                value: modelData.repo
++            }
++        }
++
++        // Log
++        SectionHeader {
++            text: Tr.tr("Log")
++            visible: root.log || root.upgrading
++        }
++
++        ConnectedRect {
++            Layout.fillWidth: true
++            first: true
++            last: true
++            implicitHeight: logText.implicitHeight + Tokens.padding.largeIncreased * 2
++            visible: root.log || root.upgrading
++
++            StyledText {
++                id: logText
++
++                anchors.left: parent.left
++                anchors.right: parent.right
++                anchors.verticalCenter: parent.verticalCenter
++                anchors.margins: Tokens.padding.largeIncreased
++                wrapMode: Text.WrapAnywhere
++                text: root.log || Tr.tr("Waiting for output…")
++                color: Colours.palette.m3onSurfaceVariant
++                font: Tokens.font.body.small
++            }
++        }
++
++        Process {
++            id: checkProc
++
++            command: ["apt", "list", "--upgradable"]
++            // qmllint disable incompatible-type
++            environment: ({
++                    LANG: "C.UTF-8",
++                    LC_ALL: "C.UTF-8"
++                })
++            // qmllint enable incompatible-type
++
++            stdout: StdioCollector {
++                onStreamFinished: root.checkOutput = text
++            }
++
++            stderr: StdioCollector {
++                onStreamFinished: root.checkError = text
++            }
++
++            onExited: code => {
++                root.checking = false;
++
++                if (code !== 0) {
++                    root.packageList = [];
++                    root.status = root.checkError.trim().split("\n")[0] || Tr.tr("Could not read the package list");
++                    return;
++                }
++
++                root.packageList = root.parseUpgradable(root.checkOutput);
++                root.status = root.hasUpdates ? Tr.tr("Updates are available") : Tr.tr("System is up to date");
++            }
++        }
++
++        Process {
++            id: refreshProc
++
++            command: ["sudo", "-n", "apt-get", "update"]
++
++            stdout: StdioCollector {
++                onStreamFinished: {
++                    root.log = text.trim().split("\n").slice(-40).join("\n");
++                }
++            }
++
++            stderr: StdioCollector {
++                onStreamFinished: root.checkError = text
++            }
++
++            onExited: code => {
++                root.refreshing = false;
++
++                if (code !== 0) {
++                    root.status = root.checkError.trim().split("\n")[0] || Tr.tr("Could not refresh the package lists");
++                    return;
++                }
++
++                root.check();
++            }
++        }
++
++        Process {
++            id: upgradeProc
++
++            command: ["sudo", "-n", "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "-y", "upgrade"]
++            // qmllint disable incompatible-type
++            environment: ({
++                    LANG: "C.UTF-8",
++                    LC_ALL: "C.UTF-8"
++                })
++            // qmllint enable incompatible-type
++
++            stdout: SplitParser {
++                onRead: line => root.appendLog(line)
++            }
++
++            stderr: SplitParser {
++                onRead: line => root.appendLog(line)
++            }
++
++            onExited: code => {
++                root.upgrading = false;
++
++                if (code !== 0) {
++                    root.status = Tr.tr("Update failed, see the log below");
++                    return;
++                }
++
++                root.appendLog(Tr.tr("Update finished"));
++                root.check();
++            }
++        }
++    }
++}
+--- /dev/null
++++ b/modules/PluginHost.qml
+@@ -0,0 +1,74 @@
++import QtQuick
++import Quickshell
++import Caelestia.I18n
++import qs.services
++
++// Invisible owner for user plugins. Each enabled plugin folder gets its Main.qml
++// instantiated here, under the shell root, so plugins can add windows,
++// background services or bar-style items without touching the shell's own files.
++//
++// Two rules keep a bad plugin from costing the user the desktop:
++//  * nothing loads until the shell has had time to build and draw, so a failure
++//    cannot leave a half-built session on screen;
++//  * a plugin that fails to load is switched off and the state written at once,
++//    so the next start does not trip over it again.
++Item {
++    id: root
++
++    // The gate every loader reads. It starts closed and the timer below opens it.
++    property bool ready: false
++
++    // Reload by closing and reopening the gate rather than poking loader.active:
++    // assigning that property by hand overwrites its binding, after which the
++    // manager's on/off toggles stop working.
++    function reloadAll(): void {
++        ready = false;
++        Qt.callLater(() => root.ready = true);
++    }
++
++    visible: false
++    implicitWidth: 0
++    implicitHeight: 0
++
++    Timer {
++        // Covers the rest of shell construction and the first frames; plugins
++        // then load into a shell that is already usable.
++        interval: 750
++        running: true
++        onTriggered: root.ready = true
++    }
++
++    Repeater {
++        id: repeater
++
++        model: Plugins.installed
++
++        Loader {
++            id: loader
++
++            required property var modelData
++
++            readonly property string pluginName: modelData?.name ?? ""
++
++            active: root.ready && !Plugins.disabledAtStartup && Plugins.isEnabled(pluginName)
++            source: active ? `file://${modelData.path}/Main.qml` : ""
++
++            onStatusChanged: {
++                if (status !== Loader.Error)
++                    return;
++
++                // Off, and saved off: the manager keeps the reason until the
++                // plugin is enabled again by hand.
++                Plugins.disableAfterFailure(pluginName, Tr.trCtx("Plugin failed to load, disabled", "plugin manager"));
++            }
++        }
++    }
++
++    Connections {
++        function onReloadRequested(): void {
++            root.reloadAll();
++        }
++
++        target: Plugins
++    }
++}
+--- /dev/null
++++ b/services/Plugins.qml
+@@ -0,0 +1,171 @@
++pragma Singleton
++
++import QtQuick
++import Quickshell
++import Quickshell.Io
++import Caelestia.Models
++import qs.utils
++
++Singleton {
++    id: root
++
++    // A plugin is a folder under ~/.config/caelestia/plugins: the folder name is
++    // the plugin's name and it must contain a Main.qml. PluginHost instantiates
++    // the Main.qml of every enabled plugin as a child of the shell root.
++    readonly property string dir: `${Paths.config}/plugins`
++    readonly property string statePath: `${Paths.state}/plugins.json`
++
++    property var installed: []
++    property var enabled: ({})
++    property var errors: ({})
++    property bool stateLoaded: false
++
++    // Recovery switch: TOMOS_NO_PLUGINS=1 starts the shell with every plugin
++    // off, whatever the saved state says, so a plugin that breaks the session
++    // can be dealt with from a working desktop. `tomos-shell --no-plugins`
++    // sets it.
++    readonly property bool disabledAtStartup: ["1", "true", "yes"].includes((Quickshell.env("TOMOS_NO_PLUGINS") || "").toLowerCase())
++
++    signal reloadRequested
++
++    readonly property int activeCount: {
++        let count = 0;
++        for (const plugin of installed)
++            if (isEnabled(plugin.name))
++                ++count;
++        return count;
++    }
++
++    function isEnabled(name: string): bool {
++        return enabled[name] === true;
++    }
++
++    function setEnabled(name: string, on: bool): void {
++        const next = Object.assign({}, enabled);
++
++        if (on)
++            next[name] = true;
++        else
++            delete next[name];
++
++        enabled = next;
++
++        if (!on)
++            setError(name, "");
++
++        save();
++    }
++
++    function errorFor(name: string): string {
++        return errors[name] ?? "";
++    }
++
++    function setError(name: string, message: string): void {
++        const next = Object.assign({}, errors);
++
++        if (message)
++            next[name] = message;
++        else
++            delete next[name];
++
++        errors = next;
++    }
++
++    // A plugin that failed to load is switched off and the state saved now, so
++    // the next start cannot fail on it again. setEnabled() clears the error, so
++    // the reason goes back on afterwards; errors are not persisted.
++    function disableAfterFailure(name: string, message: string): void {
++        setEnabled(name, false);
++        setError(name, message);
++    }
++
++    function reload(): void {
++        reloadRequested();
++    }
++
++    function save(): void {
++        if (!stateLoaded)
++            return;
++
++        storage.setText(JSON.stringify({
++            enabled
++        }));
++    }
++
++    function refresh(): void {
++        // setPath is a no-op when the path does not change, so clear it first to
++        // force a rescan after the plugins directory is created or edited
++        dirs.path = "";
++        dirs.path = root.dir;
++    }
++
++    // The entry list is a QQmlListProperty, which JavaScript can only walk by index
++    function collectEntries(): void {
++        const list = [];
++        const entries = dirs.entries;
++
++        for (let i = 0; i < entries.length; ++i)
++            list.push(entries[i]);
++
++        installed = list;
++    }
++
++    Component.onCompleted: refresh()
++
++    Connections {
++        function onEntriesChanged(): void {
++            root.collectEntries();
++        }
++
++        target: dirs
++    }
++
++    FileSystemModel {
++        id: dirs
++
++        path: root.dir
++        filter: FileSystemModel.Dirs
++        watchChanges: true
++    }
++
++    Process {
++        running: true
++        command: ["sh", "-c", "mkdir -p \"$1\" \"$2\"", "sh", root.dir, Paths.state]
++
++        onExited: root.refresh()
++    }
++
++    FileView {
++        id: storage
++
++        printErrors: false
++        path: root.statePath
++
++        onLoaded: {
++            try {
++                const data = JSON.parse(text());
++                root.enabled = data?.enabled ?? {};
++            } catch (error) {
++                console.warn(lc, `Unable to parse plugin state: ${error}`);
++            }
++
++            root.stateLoaded = true;
++        }
++
++        onLoadFailed: err => {
++            root.stateLoaded = true;
++
++            if (err === FileViewError.FileNotFound)
++                Qt.callLater(() => storage.setText("{}"));
++            else
++                console.warn(lc, `Unable to load plugin state: ${err}`);
++        }
++    }
++
++    LoggingCategory {
++        id: lc
++
++        name: "caelestia.qml.services.plugins"
++        defaultLogLevel: LoggingCategory.Info
++    }
++}
+--- a/shell.qml
++++ b/shell.qml
+@@ -26,6 +26,7 @@
+ 
+     GSFLoader {}
+     ServiceLoader {}
++    PluginHost {}
+ 
+     Background {}
+     Drawers {}

@@ -1,0 +1,12 @@
+PRETTY_NAME="tomos 1.0 (neon)"
+NAME="tomos"
+VERSION_ID="1.0"
+VERSION="1.0 (neon)"
+VERSION_CODENAME=neon
+ID=tomos
+ID_LIKE=debian ubuntu
+HOME_URL="https://tomos.example"
+SUPPORT_URL="https://tomos.example/help"
+BUG_REPORT_URL="https://tomos.example/issues"
+LOGO=tomos
+ANSI_COLOR="0;36"

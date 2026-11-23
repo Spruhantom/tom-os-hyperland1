@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=tomos neon
+Description=tomos neon boot splash
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/tomos
+ScriptFile=/usr/share/plymouth/themes/tomos/tomos.script

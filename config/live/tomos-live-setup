@@ -1,0 +1,61 @@
+#!/bin/sh
+# tomos :: live session user setup
+# Runs before SDDM so the live account exists when the greeter starts.
+set -e
+
+USER_NAME=tomos
+USER_PASS=neon
+GROUPS=audio,video,plugdev,netdev,lp,scanner,sudo,users,kvm,libvirt
+
+# useradd is atomic: a single unknown group makes it fail, and the fallback
+# used to leave the user with no sudo rights (the base image has no `scanner`).
+GRPLIST=
+for g in $(printf '%s' "$GROUPS" | tr ',' ' '); do
+	getent group "$g" >/dev/null 2>&1 || groupadd -r "$g" 2>/dev/null || true
+	if getent group "$g" >/dev/null 2>&1; then
+		GRPLIST="${GRPLIST:+$GRPLIST,}$g"
+	fi
+done
+
+if ! id "$USER_NAME" >/dev/null 2>&1; then
+	useradd -m -s /bin/bash -G "$GRPLIST" "$USER_NAME" 2>/dev/null ||
+		adduser --disabled-password --gecos "tomos live" "$USER_NAME"
+fi
+usermod -aG "$GRPLIST" "$USER_NAME" 2>/dev/null || true
+
+printf '%s:%s\n' "$USER_NAME" "$USER_PASS" | chpasswd
+printf 'root:%s\n' "$USER_PASS" | chpasswd
+
+# live session is disposable: admin without a prompt, both via the group and
+# for the account itself so a group mishap can never break the installer.
+printf '%%sudo ALL=(ALL:ALL) NOPASSWD: ALL\n%s ALL=(ALL:ALL) NOPASSWD: ALL\n' \
+	"$USER_NAME" >/etc/sudoers.d/90-tomos-live
+chmod 0440 /etc/sudoers.d/90-tomos-live
+
+hostnamectl set-hostname tomos 2>/dev/null || true
+printf 'tomos\n' > /etc/hostname
+
+# make sure the desktop session inherits a runtime dir
+install -d -m 0700 -o "$USER_NAME" -g "$USER_NAME" "/run/user/$(id -u "$USER_NAME")" 2>/dev/null || true
+
+# TDM (the login screen) reads this marker and shows the LIVE wording. It lives
+# in /run, so an installed system, where this setup never runs, keeps NEON.
+install -d -m 0755 /run/tomos 2>/dev/null || true
+printf 'live\n' >/run/tomos/live 2>/dev/null || true
+
+# The installer paints /usr/share/backgrounds/tomos/wallpaper.png as the
+# background of its own window, and that artwork ships in the NEON wording.
+# The live session advertises LIVE, so swap the render here: without this the
+# installer window is the one place still showing HYPRLAND · NEON on live media.
+live_wall=/usr/share/tomos/wallpapers/tomos-neon-live.png
+installer_wall=/usr/share/backgrounds/tomos/wallpaper.png
+if [ -f "$live_wall" ] && [ -d "$(dirname "$installer_wall")" ]; then
+	cp -f "$live_wall" "$installer_wall" 2>/dev/null || true
+fi
+
+# Same story for the console banners: the image ships the installed wording, so
+# live media says LIVE here. Idempotent, because the result no longer ends in
+# the word the pattern matches.
+sed -i 's/hyprland$/hyprland live session/' /etc/issue /etc/issue.net /etc/motd 2>/dev/null || true
+
+exit 0

@@ -1,0 +1,222 @@
+# tomos :: package manifest
+# One package per line. Anything the archive does not have in this suite is
+# skipped with a warning instead of failing the build.
+
+# --- base live system -------------------------------------------------------
+systemd
+systemd-sysv
+systemd-timesyncd
+dbus
+dbus-user-session
+initramfs-tools
+zstd
+live-boot
+live-config
+live-config-systemd
+linux-image-generic
+squashfs-tools
+sudo
+locales
+tzdata
+keyboard-configuration
+console-setup
+console-setup-linux
+kbd
+ca-certificates
+curl
+wget
+git
+less
+nano
+vim-tiny
+jq
+file
+unzip
+zip
+rsync
+tree
+htop
+btop
+fastfetch
+bash-completion
+libnotify-bin
+parted
+fdisk
+e2fsprogs
+dosfstools
+usbutils
+pciutils
+
+# --- graphics ---------------------------------------------------------------
+mesa-vulkan-drivers
+libgl1-mesa-dri
+libegl1
+libgles2
+
+# --- hyprland desktop -------------------------------------------------------
+hyprland
+hyprcursor
+hyprpolkitagent
+# Hyprland shells out to these for its dialogs; 26.04 still calls the package
+# hyprland-qtutils even though Hyprland's message says hyprland-guiutils.
+hyprland-qtutils
+xdg-desktop-portal-hyprland
+xdg-desktop-portal-gtk
+xdg-utils
+xdg-user-dirs
+kitty
+grim
+slurp
+wl-clipboard
+cliphist
+brightnessctl
+playerctl
+swaybg
+polkitd
+libseat1
+xwayland
+upower
+udisks2
+thunar
+
+# --- caelestia shell runtime -------------------------------------------------
+# quickshell + the caelestia plugin are built in 20-customize.sh and link these
+# directly; they must be listed here or autoremove strips them from the image.
+libjemalloc2
+libqalculate23
+libaubio5
+libsensors5
+libfftw3-double3
+libpolkit-agent-1-0
+libqt6multimedia6
+libqt6svg6
+libqt6concurrent6
+libqt6sql6
+libqt6network6
+qt6-qpa-plugins
+qt6-image-formats-plugins
+python3-pil
+qml6-module-qtqml
+qml6-module-qtqml-models
+qml6-module-qtqml-workerscript
+qml6-module-qtquick
+qml6-module-qtquick-controls
+qml6-module-qtquick-dialogs
+qml6-module-qtquick-effects
+qml6-module-qtquick-layouts
+qml6-module-qtquick-shapes
+qml6-module-qtquick-templates
+qml6-module-qtquick-window
+qml6-module-qtmultimedia
+qml6-module-qt-labs-platform
+qml6-module-qt-labs-settings
+qml6-module-qt5compat-graphicaleffects
+
+# --- audio ------------------------------------------------------------------
+pipewire
+pipewire-pulse
+wireplumber
+pavucontrol
+alsa-utils
+
+# --- network ----------------------------------------------------------------
+network-manager
+wpasupplicant
+iw
+rfkill
+
+# --- login ------------------------------------------------------------------
+# tdm (built from vendor/Tomos-display-manager) is a greetd greeter; cage is
+# the kiosk Wayland compositor that hosts its GTK window.
+greetd
+cage
+libgtk-4-1
+libglib2.0-0t64
+
+# --- look and feel ----------------------------------------------------------
+fonts-dejavu-core
+fonts-jetbrains-mono
+fonts-font-awesome
+adwaita-icon-theme
+hicolor-icon-theme
+shared-mime-info
+desktop-file-utils
+breeze-cursor-theme
+plymouth
+plymouth-themes
+plymouth-label
+
+# --- desktop apps -----------------------------------------------------------
+file-roller
+imv
+zathura
+zathura-pdf-poppler
+mpv
+mousepad
+galculator
+gnome-disk-utility
+gvfs-backends
+epiphany-browser
+seahorse
+gnome-keyring
+
+# --- virtualisation ---------------------------------------------------------
+# virt-manager with the KVM/QEMU stack and libvirt's NAT network ready to use;
+# 20-customize.sh enables the daemon and marks the default network autostart.
+qemu-system-x86
+qemu-utils
+libvirt-daemon-system
+libvirt-clients
+virt-manager
+virtinst
+ovmf
+swtpm
+
+# --- hardware, power and security -------------------------------------------
+bluez
+blueman
+power-profiles-daemon
+lm-sensors
+ufw
+
+# --- hyprmod (GTK4 Hyprland settings) ---------------------------------------
+python3
+python3-venv
+libglib2.0-bin
+python3-gi
+python3-gi-cairo
+gir1.2-gtk-4.0
+gir1.2-adw-1
+# Qt's SVG imageformat/iconengine plugins; without them SVG-only app icons
+# render blank in the shell
+qt6-svg-plugins
+# renders the hicolor icon sizes inside the rootfs during customisation
+librsvg2-bin
+
+# --- installer --------------------------------------------------------------
+whiptail
+grub-common
+grub2-common
+grub-pc-bin
+grub-efi-amd64-bin
+efibootmgr
+# Secure Boot: firmware only runs a Microsoft-signed first stage, so the stick
+# and the installed system boot through Canonical's shim (signed by Microsoft's
+# UEFI CA) and Canonical-signed GRUB. mokutil is for checking and managing keys.
+shim-signed
+grub-efi-amd64-signed
+mokutil
+# disks, filesystems and the squashfs the GUI installer writes
+fdisk
+dosfstools
+e2fsprogs
+btrfs-progs
+squashfs-tools
+rsync
+parted
+# LUKS/LVM installs: the installer formats and opens the container on the live
+# medium, and the target needs cryptsetup in its own initramfs to unlock root
+# before it can mount it.
+cryptsetup
+cryptsetup-initramfs
+lvm2
