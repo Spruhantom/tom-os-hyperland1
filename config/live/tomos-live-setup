@@ -38,11 +38,6 @@ printf 'tomos\n' > /etc/hostname
 # make sure the desktop session inherits a runtime dir
 install -d -m 0700 -o "$USER_NAME" -g "$USER_NAME" "/run/user/$(id -u "$USER_NAME")" 2>/dev/null || true
 
-# TDM (the login screen) reads this marker and shows the LIVE wording. It lives
-# in /run, so an installed system, where this setup never runs, keeps NEON.
-install -d -m 0755 /run/tomos 2>/dev/null || true
-printf 'live\n' >/run/tomos/live 2>/dev/null || true
-
 # The installer paints /usr/share/backgrounds/tomos/wallpaper.png as the
 # background of its own window, and that artwork ships in the NEON wording.
 # The live session advertises LIVE, so swap the render here: without this the

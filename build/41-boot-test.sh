@@ -15,7 +15,7 @@ SERIAL="$SHOTS/serial.log"
 ACCEL=()
 [ -r /dev/kvm ] && ACCEL=(-enable-kvm -cpu host)
 
-# bochs VGA: its kernel driver gives the guest KMS (cage, Hyprland) and qemu's
+# bochs VGA: its kernel driver gives the guest KMS (Hyprland) and qemu's
 # screendump tracks it, unlike virtio-gpu's scanout with -display none.
 DISPLAY_ARGS=(-device VGA -display none)
 
@@ -79,7 +79,8 @@ ppm2png() {
 	PY
 }
 
-# type at the TDM greeter: username, then Tab to the PAM prompt, then password
+# type at the ly prompt: ly prefills the last user, so typing replaces it;
+# Tab moves from the login field to the password field, Enter submits.
 sendkeys() {
 	python3 - "$SOCK" "$@" <<-'PY'
 		import socket, sys, time
@@ -118,11 +119,10 @@ for moment in 4 12 18 24 30 40 60 95; do
 	fi
 done
 
-say "signing in at the TDM greeter"
+say "signing in at the ly login screen"
 sendkeys t o m o s || true
-sleep 1
-sendkeys tab tab tab ret || true
-sleep 8; shoot greeter-prompt
+sendkeys tab || true
+sleep 2; shoot login-prompt
 sendkeys n e o n || true
 sendkeys ret || true
 sleep 45; shoot desktop

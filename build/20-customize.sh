@@ -268,9 +268,9 @@ install -Dm644 "$HERE/config/systemd/tomos-live-setup.service" \
 
 
 # --- installer --------------------------------------------------------------
-# The GTK installer is built from the vendored source in the TDM toolchain
-# window (it needs libgtk-4-dev) and installed as the packaged .deb; the
-# launcher on the live desktop and in the app grid is the same entry.
+# The GTK installer is built from the vendored source inside the chroot
+# and installed as the packaged .deb; the launcher on the live desktop and
+# in the app grid is the same entry.
 say "installing the tomos installer"
 # the installer's own wallpaper search paths
 install -d "$ROOTFS/usr/share/backgrounds/tomos"
@@ -371,42 +371,21 @@ cat >"$SKEL/.config/mimeapps.list" <<-'EOF'
 EOF
 install -Dm644 "$SKEL/.config/mimeapps.list" "$ROOTFS/etc/xdg/mimeapps.list"
 
-# --- display manager --------------------------------------------------------
-say "building tomos display manager (tdm)"
-rm -rf "$ROOTFS/tmp/tdm-src"
-cp -a "$HERE/vendor/Tomos-display-manager" "$ROOTFS/tmp/tdm-src"
-# a previous run trims the package lists, so a re-run of this stage needs them back
-if ! compgen -G "$ROOTFS/var/lib/apt/lists/*Packages*" >/dev/null; then
-	in_rootfs "apt-get update -qq"
-fi
-if ! in_rootfs "DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends build-essential pkg-config libgtk-4-dev rustc cargo"; then
-	echo "tomos: could not install the TDM build dependencies" >&2
-	exit 1
-fi
-if ! in_rootfs "cd /tmp/tdm-src && CARGO_HOME=/root/.cargo cargo build --release --bins"; then
-	echo "tomos: tdm build failed" >&2
-	exit 1
-fi
-install -Dm755 "$ROOTFS/tmp/tdm-src/target/release/tdm" "$ROOTFS/usr/bin/tdm"
-install -Dm755 "$ROOTFS/tmp/tdm-src/target/release/tdm-greeter" "$ROOTFS/usr/bin/tdm-greeter"
-# TDM 0.1.0 keeps the remembered user in /var/lib/tdm, needs a polkit rule to
-# power off from the login screen, and looks for its mark in /usr/share/tdm.
-install -Dm644 "$HERE/vendor/Tomos-display-manager/data/tdm.tmpfiles" \
-	"$ROOTFS/usr/lib/tmpfiles.d/tdm.conf"
-install -Dm644 "$HERE/vendor/Tomos-display-manager/data/50-tdm-greeter.rules" \
-	"$ROOTFS/etc/polkit-1/rules.d/50-tdm-greeter.rules"
-install -Dm644 "$A/logo.png" "$ROOTFS/usr/share/tdm/logo.png"
-# the switcher moves the login screen between ly and TDM
-install -Dm755 "$HERE/vendor/Tomos-display-manager/data/tomos-dm" \
-	"$ROOTFS/usr/bin/tomos-dm"
-rm -rf "$ROOTFS/tmp/tdm-src"
-
 # --- installer (GTK, same toolchain) ----------------------------------------
 say "building the tomos installer"
 # the installer's Depends are also in packages.list; install them here too so an
 # incremental build over an older rootfs still satisfies dpkg
 if ! in_rootfs "DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends btrfs-progs dosfstools e2fsprogs squashfs-tools rsync parted fdisk cryptsetup cryptsetup-initramfs lvm2"; then
 	echo "tomos: could not install the installer's runtime dependencies" >&2
+	exit 1
+fi
+# a previous run trims the package lists, so a re-run of this stage needs them back
+if ! compgen -G "$ROOTFS/var/lib/apt/lists/*Packages*" >/dev/null; then
+	in_rootfs "apt-get update -qq"
+fi
+# the installer is a GTK4 Rust binary and is built inside the chroot
+if ! in_rootfs "DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends build-essential pkg-config libgtk-4-dev rustc cargo"; then
+	echo "tomos: could not install the installer build dependencies" >&2
 	exit 1
 fi
 rm -rf "$ROOTFS/tmp/ti-src"
@@ -515,7 +494,7 @@ fi
 rm -rf "$ROOTFS/tmp/wc-src" "$ROOTFS/root/.cargo" "$ROOTFS/root/.rustup"
 # the toolchain and GTK headers must not stay in the image
 in_rootfs "DEBIAN_FRONTEND=noninteractive apt-get purge -y build-essential pkg-config libgtk-4-dev rustc cargo cmake clang libssl-dev" >/dev/null 2>&1 \
-	|| warn "could not remove the TDM build dependencies"
+	|| warn "could not remove the build dependencies"
 in_rootfs "DEBIAN_FRONTEND=noninteractive apt-get autoremove -y" >/dev/null 2>&1 || true
 
 # --- hyprmod ----------------------------------------------------------------
@@ -766,30 +745,7 @@ if in_rootfs "ldd /usr/bin/quickshell | grep -q 'not found'"; then
 fi
 rm -rf "$ROOTFS/tmp/qs-src" "$ROOTFS/tmp/cs-src" "$ROOTFS/tmp/m3-src" "$ROOTFS/tmp/cava-src"
 
-# greetd owns the greeter session; tdm-greeter is its UI, cage hosts GTK.
-# greetd creates its greeter account from sysusers at first boot, so read the
-# name from the package metadata rather than asking getent in the chroot.
-GREETD_USER=_greetd
-if [ -f "$ROOTFS/usr/lib/sysusers.d/greetd.conf" ]; then
-	GREETD_USER="$(sed -n 's/^u[[:space:]]\+\([^[:space:]]\+\).*/\1/p' \
-		"$ROOTFS/usr/lib/sysusers.d/greetd.conf" | head -1)"
-	[ -n "$GREETD_USER" ] || GREETD_USER=_greetd
-fi
-# cage needs the DRM and input devices; the greetd greeter account is created
-# without those groups, so the greeter would exit before creating a session.
-for group in video render input; do
-	in_rootfs "getent group $group >/dev/null 2>&1 || groupadd -r $group"
-done
-in_rootfs "usermod -aG video,render,input $GREETD_USER" \
-	|| warn "could not add $GREETD_USER to the video/input groups"
-
-# the greeter runs as $GREETD_USER and cannot enter a 0750 home; the image is
-# squashed -all-root, so the owner cannot be the greeter and the mode must allow it.
-install -d -m0755 "$ROOTFS/var/lib/greetd"
-install -d "$ROOTFS/etc/greetd" "$ROOTFS/etc/tdm"
-sed "s/@GREETD_USER@/$GREETD_USER/" "$HERE/config/greetd/config.toml" >"$ROOTFS/etc/greetd/config.toml"
-install -m644 "$HERE/config/tdm/greeter.conf" "$ROOTFS/etc/tdm/greeter.conf"
-# UWSm is not installed; its session entry would only fail from the greeter.
+# UWSm is not installed; its session entry would only fail from the login screen.
 rm -f "$ROOTFS/usr/share/wayland-sessions/hyprland-uwsm.desktop"
 
 # --- virtualisation ---------------------------------------------------------
@@ -824,9 +780,8 @@ rm -f "$ROOTFS"/etc/netplan/*.yaml 2>/dev/null || true
 systemctl --root="$ROOTFS" enable NetworkManager.service ly@tty2.service \
 	bluetooth.service power-profiles-daemon.service tomos-live-setup.service \
 	>/dev/null 2>&1 || warn "could not enable services offline"
-# ly replaced TDM as the login screen. greetd, cage and tdm stay installed so the
-# switch can be reversed once TDM matures, but they are not started.
-systemctl --root="$ROOTFS" disable greetd.service >/dev/null 2>&1 || true
+# ly is the login screen; the alias is what a bare `systemctl start
+# display-manager` resolves, and what the installed system gets as well.
 ln -sf /usr/lib/systemd/system/ly@tty2.service \
 	"$ROOTFS/etc/systemd/system/display-manager.service"
 
@@ -879,7 +834,7 @@ for link in awk sudo visudo sudoedit; do
 done
 
 # --- build leftovers --------------------------------------------------------
-# The stages above compile TDM, the installer, ly, the word editor and the
+# The stages above compile the installer, ly, the word editor and the
 # shell, so the rootfs collects compilers, -dev packages and build tools. apt
 # autoremove only takes the ones it marked automatic, and an image that
 # predates a prune keeps older ones marked manual, which is how ~85 orphaned

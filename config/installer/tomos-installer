@@ -369,9 +369,9 @@ install_system() {
 		printf '%s\n' "$NEW_HOST" > /etc/hostname
 		sed -i "s/^127.0.1.1.*/127.0.1.1 $NEW_HOST/" /etc/hosts 2>/dev/null || true
 
-		# graphical login through tdm on greetd
-		systemctl enable greetd.service >/dev/null 2>&1 || true
-		ln -sf /usr/lib/systemd/system/greetd.service /etc/systemd/system/display-manager.service
+		# graphical login through ly on tty2
+		systemctl enable ly@tty2.service >/dev/null 2>&1 || true
+		ln -sf /usr/lib/systemd/system/ly@tty2.service /etc/systemd/system/display-manager.service
 		systemctl set-default graphical.target >/dev/null 2>&1 || true
 		plymouth-set-default-theme tomos >/dev/null 2>&1 || true
 

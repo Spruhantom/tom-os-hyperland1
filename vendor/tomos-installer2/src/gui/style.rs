@@ -1,8 +1,8 @@
-//! The tomos neon look, shared with the tomos Display Manager (TDM).
+//! The tomos neon look, shared with the desktop.
 
 // The rehauled tomos palette: the same deep navy, cyan and pale steel as the
-// TDM greeter, Waybar islands and Hyprland borders, so the installer reads as
-// part of the desktop rather than a separate app.
+// Hyprland borders and the Caelestia bar, so the installer reads as part of the
+// desktop rather than a separate app.
 pub const BG: &str = "#04070d";
 pub const CARD: &str = "#0a1520";
 pub const FG: &str = "#cfe9ff";

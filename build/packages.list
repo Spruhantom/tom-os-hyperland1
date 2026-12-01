@@ -125,11 +125,8 @@ wpasupplicant
 iw
 rfkill
 
-# --- login ------------------------------------------------------------------
-# tdm (built from vendor/Tomos-display-manager) is a greetd greeter; cage is
-# the kiosk Wayland compositor that hosts its GTK window.
-greetd
-cage
+# --- gtk apps ---------------------------------------------------------------
+# the GTK4 installer and word editor; the login screen is ly, built in 20-customize
 libgtk-4-1
 libglib2.0-0t64
 

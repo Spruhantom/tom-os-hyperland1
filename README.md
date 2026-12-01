@@ -5,7 +5,7 @@ Hyprland as `tomos`, and can install itself to disk with the neon GRUB theme
 intact.
 
 ```
-tomos 1.0 (neon)  ·  hyprland  ·  live + installer  ·  amd64  ·  1.0 GB
+tomos 1.0 (neon)  ·  hyprland  ·  live + installer  ·  amd64  ·  1.3 GB
 ```
 
 Artifact: `out/tomos-1.0-neon-amd64.iso` (+ `.sha256`).
@@ -88,16 +88,11 @@ keeps the `tomos` console on tty1 as a rescue shell; installs have no tty
 autologin. NetworkManager is enabled on the live system and on installs, and the
 bar's network module opens `nmtui`.
 
-**TDM** (the GTK `tdm-greeter` with its `cage` kiosk compositor, built from
-`vendor/Tomos-display-manager` and hosted by greetd) is still built and shipped,
-but it is switched off. To use it again, enable `greetd.service` and point
-`display-manager.service` back at it.
-
 ## Installer
 
 The live session opens **tomos-installer**, a GTK 4 installer built from
 `vendor/tomos-installer2` during the build and installed as a `.deb`. It uses
-the same navy and cyan palette as TDM and the desktop.
+the same navy and cyan palette as the desktop.
 
 * Seven pages: welcome checks, language/region, keyboard, disk, account,
   summary and install. Disks can be erased, or one existing partition formatted
@@ -180,18 +175,17 @@ login never races user creation; `live-config` is masked for that reason.
 
 ## Size
 
-The image went from 1.1 GB to 840 MB:
+A clean build (`TOMOS_REBUILD_SQUASH=1`, empty `work/rootfs`) measures:
 
-| part | before | after | how |
-|---|---|---|---|
-| squashfs | 827 MB | 711 MB | xz instead of zstd-19, docs/man removed, NVIDIA + server/ARM firmware dropped |
-| initrd | 225 MB | 93 MB | `MODULES=dep` with a pinned module list instead of all modules |
-| ISO | 1.1 GB | 840 MB | above + 17 MB kernel |
+| part | size |
+|---|---|
+| initrd | 209 MB |
+| squashfs | 1.07 GB |
+| ISO | 1.31 GB |
 
-Those are the sizes of a clean build with an empty `work/rootfs`
-(`TOMOS_REBUILD_SQUASH=1`): 96,860,734-byte initrd, 744,886,272-byte squashfs,
-879,755,264-byte ISO.
-
+The squashfs is dominated by Qt (quickshell and the Caelestia shell), Chrome,
+`linux-modules-extra` and the GPU firmware, and the initrd is large because the
+pinned `MODULES=dep` list pulls the amdgpu/nvidia/radeon firmware in with it.
 Further cutting would mean dropping `linux-modules-extra` (breaks many Wi-Fi and
 USB devices) or Adwaita icons (breaks Thunar and GTK apps), so this is the
 practical floor without losing hardware support.

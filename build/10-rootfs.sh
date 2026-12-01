@@ -99,10 +99,6 @@ for pkg in "${wanted[@]}"; do
 		warn "skipping $pkg (not in $SUITE)"
 	fi
 done
-# greetd's postinst runs adduser for its greeter account, and the chown of the
-# home to the unmapped greeter uid fails inside the build's user namespace.
-# Creating the home first makes adduser skip that chown.
-install -d -m0755 "$ROOTFS/var/lib/greetd"
 
 say "installing ${#available[@]} packages"
 if ! in_rootfs "apt-get install -y --no-install-recommends ${available[*]}"; then

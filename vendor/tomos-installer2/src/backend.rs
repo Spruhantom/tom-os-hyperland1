@@ -463,16 +463,6 @@ pub fn build_steps(plan: &InstallPlan, ctx: &Context) -> Vec<Step> {
         after: Some("kb_layout".into()),
         optional: true,
     });
-    let mut xkb_env = format!("XKB_DEFAULT_LAYOUT={layout} ");
-    if !variant.is_empty() {
-        xkb_env.push_str(&format!("XKB_DEFAULT_VARIANT={variant} "));
-    }
-    cfg.push(Action::Replace {
-        path: t(tg, "/etc/greetd/config.toml"),
-        from: "command = \"env ".into(),
-        to: format!("command = \"env {xkb_env}"),
-        unless: "XKB_DEFAULT_LAYOUT".into(),
-    });
     steps.push(Step { title: "Setting up language, time and keyboard".into(), weight: 4.0, actions: cfg });
 
     // --- User ------------------------------------------------------------------------------
@@ -486,9 +476,6 @@ pub fn build_steps(plan: &InstallPlan, ctx: &Context) -> Vec<Step> {
         },
         Action::Run(chroot(tg, &["chpasswd"]).with_secret_stdin(format!("{}:{}\n", u.username, u.password))),
         Action::Try(chroot(tg, &["passwd", "-l", "root"])),
-        Action::Mkdir(t(tg, "/var/lib/tdm")),
-        Action::Write { path: t(tg, "/var/lib/tdm/state"), contents: format!("user={}\n", u.username) },
-        Action::Try(chroot(tg, &["chown", "-R", "_greetd:_greetd", "/var/lib/tdm"])),
     ];
     if u.autologin {
         // ly keeps its autologin in /etc/ly/config.ini rather than in greetd.
@@ -528,10 +515,8 @@ pub fn build_steps(plan: &InstallPlan, ctx: &Context) -> Vec<Step> {
     }
     finish.push(Action::RemoveTree(t(tg, "/etc/calamares")));
     finish.push(Action::RemoveIfContains { path: t(tg, "/usr/sbin/policy-rc.d"), needle: "denied by policy".into() });
-    // ly is the display manager. greetd and TDM stay installed so the switch can be
-    // reversed once TDM matures, but only ly is enabled and it owns the DM symlink.
+    // ly is the display manager and owns the DM symlink.
     finish.push(Action::Run(Cmd::new("systemctl", &[&format!("--root={tg}"), "enable", "ly@tty2.service", "NetworkManager.service"])));
-    finish.push(Action::Try(Cmd::new("systemctl", &[&format!("--root={tg}"), "disable", "greetd.service"])));
     finish.push(Action::Try(Cmd::new(
         "ln",
         &[
