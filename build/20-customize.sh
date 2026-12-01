@@ -396,6 +396,9 @@ install -Dm644 "$HERE/vendor/Tomos-display-manager/data/tdm.tmpfiles" \
 install -Dm644 "$HERE/vendor/Tomos-display-manager/data/50-tdm-greeter.rules" \
 	"$ROOTFS/etc/polkit-1/rules.d/50-tdm-greeter.rules"
 install -Dm644 "$A/logo.png" "$ROOTFS/usr/share/tdm/logo.png"
+# the switcher moves the login screen between ly and TDM
+install -Dm755 "$HERE/vendor/Tomos-display-manager/data/tomos-dm" \
+	"$ROOTFS/usr/bin/tomos-dm"
 rm -rf "$ROOTFS/tmp/tdm-src"
 
 # --- installer (GTK, same toolchain) ----------------------------------------
