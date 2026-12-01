@@ -175,6 +175,9 @@ blueman
 power-profiles-daemon
 lm-sensors
 ufw
+# zram0 as compressed swap at boot, via the systemd generator config installed
+# by 20-customize.sh; matters most on the 2 GB live medium.
+systemd-zram-generator
 
 # --- hyprmod (GTK4 Hyprland settings) ---------------------------------------
 python3

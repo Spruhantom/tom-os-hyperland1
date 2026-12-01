@@ -265,6 +265,10 @@ install -Dm755 "$HERE/config/live/tomos-live-setup" "$ROOTFS/usr/local/sbin/tomo
 install -Dm755 "$HERE/config/snapshot/tomos-snapshot" "$ROOTFS/usr/local/sbin/tomos-snapshot"
 install -Dm644 "$HERE/config/systemd/tomos-live-setup.service" \
 	"$ROOTFS/etc/systemd/system/tomos-live-setup.service"
+# systemd-zram-generator turns /dev/zram0 into swap during early boot, in the
+# live session and on installed systems alike.
+install -Dm644 "$HERE/config/systemd/zram-generator.conf" \
+	"$ROOTFS/etc/systemd/zram-generator.conf"
 
 
 # --- installer --------------------------------------------------------------
@@ -953,7 +957,11 @@ cat >"$ROOTFS/etc/initramfs-tools/initramfs.conf" <<-EOF
 	FSTYPE=auto
 EOF
 cat >"$ROOTFS/etc/initramfs-tools/modules" <<-EOF
-	# tomos :: storage + drm needed to find the live medium and keep splash up
+	# tomos :: storage + drm needed to find the live medium and keep splash up.
+	# The vendor GPU drivers stay out on purpose: loading i915/amdgpu/radeon/
+	# nouveau here makes initramfs-tools copy their firmware, which took the
+	# initrd from ~100 MB to 218 MB and made UEFI run out of memory at 2 GB.
+	# efifb/simpledrm carry the splash until the real driver loads from the root.
 	squashfs
 	overlay
 	loop
@@ -975,10 +983,6 @@ cat >"$ROOTFS/etc/initramfs-tools/modules" <<-EOF
 	usbhid
 	hid_generic
 	drm
-	i915
-	amdgpu
-	radeon
-	nouveau
 	virtio_gpu
 	bochs
 	qxl
@@ -1002,6 +1006,26 @@ else
 	warn "dep_add_modules not found; initrd may fall back to MODULES=most"
 fi
 
+# The packaged hooks were the other half of the bloat: `kms` unconditionally
+# adds i915/radeon/nouveau (nouveau alone drags in the 105 MB nvidia firmware
+# set), `live` adds every net driver for network live boot, which this image
+# never does, and in dep mode `framebuffer` scans /sys/class/drm — the build
+# host's, not the target's — so it pulled the host GPU driver too.
+KMS="$ROOTFS/usr/share/initramfs-tools/hooks/kms"
+if grep -q '^for module in i915 radeon nouveau ; do$' "$KMS" 2>/dev/null; then
+	sed -i '/^for module in i915 radeon nouveau ; do$/,/^done$/d' "$KMS"
+fi
+LIVE="$ROOTFS/usr/share/initramfs-tools/hooks/live"
+if grep -q '^auto_add_modules net$' "$LIVE" 2>/dev/null; then
+	sed -i 's|^auto_add_modules net$|# tomos: the live medium is local only, no net drivers here|' "$LIVE"
+fi
+FRAMEBUFFER="$ROOTFS/usr/share/initramfs-tools/hooks/framebuffer"
+if grep -q '^[[:space:]]*class_add_modules drm$' "$FRAMEBUFFER" 2>/dev/null; then
+	# The branch still needs a command, or dash rejects the hook with
+	# `"fi" unexpected` and the whole framebuffer hook stops running.
+	sed -i 's|^[[:space:]]*class_add_modules drm$|\t\t: # tomos: the pinned module list above decides which DRM drivers ship|' "$FRAMEBUFFER"
+fi
+
 # "-k all" does nothing with this initramfs-tools when /var/lib/initramfs-tools
 # is absent, so generate for the kernel that was actually installed.
 KVER="$(ls "$ROOTFS"/boot/vmlinuz-* 2>/dev/null | sed 's/.*vmlinuz-//' | sort -V | tail -1)"
@@ -1014,6 +1038,7 @@ if ! in_rootfs "update-initramfs -u -k $KVER"; then
 fi
 [ -s "$ROOTFS/boot/initrd.img-$KVER" ] ||
 	{ echo "tomos: no initramfs generated for $KVER" >&2; exit 1; }
+say "initramfs: $(du -h "$ROOTFS/boot/initrd.img-$KVER" | cut -f1)"
 # The alternative was registered before the initramfs was built; make sure the
 # theme really is the active one instead of silently booting the stock splash.
 case "$(readlink "$ROOTFS/etc/alternatives/default.plymouth" 2>/dev/null)" in

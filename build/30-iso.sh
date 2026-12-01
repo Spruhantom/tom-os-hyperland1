@@ -114,10 +114,12 @@ if [ -n "$SHIM" ] && [ -f "$SIGNED_GRUB" ]; then
 		cp -f "$ROOTFS/usr/lib/shim/mmx64.efi" "$WORK/efi/EFI/BOOT/mmx64.efi"
 	# Canonical's GRUB has its prefix compiled to /EFI/ubuntu and reads the config
 	# from there; the El Torito image is too small for the whole /boot/grub tree,
-	# so the stub hops to the ISO's own menu.
+	# so the stub hops to the ISO's own menu and moves prefix to /boot/grub,
+	# where the theme, the font and the x86_64-efi module set below live.
 	mkdir -p "$WORK/efi/EFI/ubuntu"
 	printf '%s\n' \
 		'search --no-floppy --label TOMOS_NEON --set=root' \
+		'set prefix=($root)/boot/grub' \
 		'if [ -f /boot/grub/grub.cfg ]; then' \
 		'    configfile /boot/grub/grub.cfg' \
 		'else' \
@@ -142,6 +144,13 @@ mcopy -s -i "$EFI_IMG" "$WORK/efi/EFI" ::/
 # /EFI/BOOT/BOOTX64.EFI through the ISO9660 tree, without the El Torito image.
 rm -rf "$ISO_TREE/EFI"
 cp -a "$WORK/efi/EFI" "$ISO_TREE/EFI"
+# Canonical's signed GRUB loads every insmod from $prefix/x86_64-efi, and the
+# stub above points $prefix at /boot/grub. Without the module set matching the
+# signed 2.14 core, all_video/gfxterm/png never load and the menu drops to text;
+# grub-efi-amd64-bin in the rootfs is the same 2.14 build as the signed image.
+if [ -f "$ISO_TREE/EFI/ubuntu/grub.cfg" ] && [ -d "$ROOTFS/usr/lib/grub/x86_64-efi" ]; then
+	cp -a "$ROOTFS/usr/lib/grub/x86_64-efi" "$ISO_TREE/boot/grub/x86_64-efi"
+fi
 
 say "mastering ISO"
 rm -f "$OUT/$ISO_NAME"

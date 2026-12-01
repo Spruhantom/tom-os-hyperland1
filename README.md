@@ -5,7 +5,7 @@ Hyprland as `tomos`, and can install itself to disk with the neon GRUB theme
 intact.
 
 ```
-tomos 1.0 (neon)  ·  hyprland  ·  live + installer  ·  amd64  ·  1.3 GB
+tomos 1.0 (neon)  ·  hyprland  ·  live + installer  ·  amd64  ·  1.2 GB
 ```
 
 Artifact: `out/tomos-1.0-neon-amd64.iso` (+ `.sha256`).
@@ -173,19 +173,25 @@ Keys: `super+return` terminal, `super+d` launcher, `super+q` close window,
 `tomos-live-setup.service` creates the live user before the greeter starts, so
 login never races user creation; `live-config` is masked for that reason.
 
+Compressed swap is on from boot in the live session and in installed systems:
+`systemd-zram-generator` creates `/dev/zram0` at half of RAM (capped at 4 GiB)
+with zstd and priority 100.
+
 ## Size
 
 A clean build (`TOMOS_REBUILD_SQUASH=1`, empty `work/rootfs`) measures:
 
 | part | size |
 |---|---|
-| initrd | 209 MB |
+| initrd | 33 MB |
 | squashfs | 1.07 GB |
-| ISO | 1.31 GB |
+| ISO | 1.23 GB |
 
 The squashfs is dominated by Qt (quickshell and the Caelestia shell), Chrome,
-`linux-modules-extra` and the GPU firmware, and the initrd is large because the
-pinned `MODULES=dep` list pulls the amdgpu/nvidia/radeon firmware in with it.
+`linux-modules-extra` and the GPU firmware. The initrd carries only the pinned
+storage and DRM modules: the packaged `kms`, `live` and `framebuffer` initramfs
+hooks are trimmed, so the amdgpu/nvidia/radeon firmware no longer comes with it.
+That is what keeps the initrd at 33 MB and lets UEFI boot with 2 GB of RAM.
 Further cutting would mean dropping `linux-modules-extra` (breaks many Wi-Fi and
 USB devices) or Adwaita icons (breaks Thunar and GTK apps), so this is the
 practical floor without losing hardware support.
