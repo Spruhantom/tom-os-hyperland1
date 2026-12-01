@@ -1,0 +1,44 @@
+name: checks
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  fast:
+    name: fast checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # The installer needs the GTK feature only for the window; the backend and
+      # its tests build without it, which keeps this job free of GTK headers.
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            vendor/tomos-installer2/target
+          key: cargo-${{ hashFiles('vendor/tomos-installer2/Cargo.lock') }}
+
+      - name: Installer unit tests
+        run: cargo test --manifest-path vendor/tomos-installer2/Cargo.toml --no-default-features
+
+      # Booting VMs needs KVM and the built ISO, so 46 itself is left to the
+      # self-hosted runner; this checks the branches around it with stubs.
+      - name: 46-installer-tests.sh behaves (skip, pass, fail)
+        run: ./build/check-installer-tests.sh
+
+      # The customize stage ships build/patches, not the vendored tree, so a
+      # hand edit with no matching hunk has to fail here.
+      - name: Patches reproduce vendor/caelestia-shell
+        run: ./build/check-patches.sh
