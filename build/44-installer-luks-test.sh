@@ -3,14 +3,17 @@
 #
 # The encrypted sibling of 42-installer-test.sh: installs with a LUKS2 + LVM
 # plan without typing anything, checks the target image really carries a LUKS2
-# header, then boots the installed disk and unlocks it twice —
+# header and a separate unencrypted /boot, then boots the installed disk and
+# unlocks the initramfs.
 #
-#   1. GRUB asks, because /boot sits inside the encrypted root and it has to
-#      read grub.cfg and the kernel out of the volume (GRUB_ENABLE_CRYPTODISK),
-#   2. the initramfs asks, because that is what mounts / (crypttab + cryptroot).
+# /boot is its own plain ext4 partition, because the signed GRUB that Secure
+# Boot accepts has no built-in LUKS2/LVM support and Secure Boot forbids it
+# from loading those modules from the ESP. GRUB reads the kernel and grub.cfg
+# straight from that partition; the initramfs asks for the passphrase once,
+# from crypttab + cryptroot.
 #
-# Reaching the desktop proves both: nothing in userspace starts until / is
-# mounted, so a hung grub-install, a GRUB that cannot read the volume, or an
+# Reaching the desktop proves it all: nothing in userspace starts until / is
+# mounted, so a hung grub-install, a GRUB that cannot find /boot, or an
 # initramfs without the cryptroot hook all end as "no desktop" here.
 #
 #   TOMOS_TEST_FIRMWARE=bios|uefi  boot firmware for both phases (default bios).
@@ -286,8 +289,12 @@ for i in range(num):
         continue
     first, last = struct.unpack("<Q", e[32:40])[0], struct.unpack("<Q", e[40:48])[0]
     parts.append((i + 1, first, last))
-if len(parts) != 3:
-    sys.exit("expected BIOS boot, EFI and root partitions, found %d" % len(parts))
+if len(parts) != 4:
+    sys.exit("expected BIOS boot, EFI, separate /boot and root partitions, found %d" % len(parts))
+# Partition 3 is /boot and must be plain: GRUB has to read it without a passphrase.
+f.seek(parts[2][1] * 512)
+if f.read(6) == b"LUKS\xba\xbe":
+    sys.exit("the /boot partition is encrypted: Secure Boot could not read /boot")
 root = max(parts, key=lambda p: p[2] - p[1])
 # 32 KiB: the LUKS2 metadata area (JSON) sits at 4096 for a 16 KiB header.
 f.seek(root[1] * 512)
@@ -317,7 +324,7 @@ if [ "${TOMOS_TEST_INSTALL_ONLY:-0}" = 1 ]; then
 fi
 fi
 
-say "boot phase: starting the installed disk under $FIRMWARE (GRUB must unlock the volume)"
+say "boot phase: starting the installed disk under $FIRMWARE (GRUB reads /boot, the initramfs unlocks root)"
 SHOTS="$DIR/shots"
 mkdir -p "$SHOTS"
 SOCK="$DIR/monitor.sock"
@@ -482,7 +489,7 @@ PY
 
 sleep 5; shoot 01-firmware
 
-say "unlocking: GRUB asks first, then the initramfs"
+say "unlocking: the initramfs asks for the passphrase"
 CLEAR=""
 for _ in $(seq 1 30); do CLEAR="$CLEAR backspace"; done
 greeted=0
@@ -533,7 +540,7 @@ if [ "$greeted" != 1 ]; then
 	warn "screenshots: $SHOTS"
 	exit 4
 fi
-say "the login screen is up: GRUB unlocked the volume and the initramfs mounted root"
+say "the login screen is up: GRUB read /boot and the initramfs mounted root"
 
 # Signing in is extra credit. The greeter already proves the boot worked, and the
 # stray passphrase keystrokes above can leave ly's focus on another field.

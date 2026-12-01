@@ -305,21 +305,22 @@ current wallpaper instead.
 
 * No installer support for dual-boot; one disk, one OS. Whole-disk LUKS2
   encryption and LVM are supported, and an encrypted install-and-reboot runs
-  green on both BIOS and UEFI.
-* Secure Boot is **half done**. The stick itself is signed-chain bootable:
-  firmware verifies Canonical's shim (signed by the Microsoft UEFI CA), shim
-  verifies Canonical's signed GRUB, and that GRUB verifies the Ubuntu-signed
-  kernel — a live session booted under OVMF with Microsoft's keys and SMM
-  enforcement reports `secure boot: enabled`. The installer also detects the
-  state, logs `secure boot: enabled/disabled`, and on a Secure Boot machine
-  installs that same shim + signed-GRUB chain (`grub-install --uefi-secure-boot`).
-  **The installed system does not boot yet**: its GRUB starts but never opens its
-  config from the ESP and drops to a `grub>` prompt, even though the shim, the
-  signed GRUB and the cryptomount stub are all present and `configfile` with the
-  same path works by hand. `TOMOS_TEST_SECUREBOOT=1` (with
-  `TOMOS_TEST_FIRMWARE=uefi`) reproduces it. Likely fixes: give encrypted installs
-  a separate unencrypted `/boot`, or trace GRUB's `normal` config search with
-  `set debug=all`. Until then, Secure Boot laptops still need it switched off.
+  green on both BIOS and UEFI. An encrypted install keeps its kernel in a 1 GiB
+  unencrypted `/boot`; the passphrase is asked once, by the initramfs.
+* Secure Boot works on UEFI, from the stick to the desktop. The firmware verifies
+  Canonical's shim (signed by the Microsoft UEFI CA), shim verifies Canonical's
+  signed GRUB, and that GRUB verifies the Ubuntu-signed kernel — a live session
+  booted under OVMF with Microsoft's keys and SMM enforcement reports
+  `secure boot: enabled`. The installer detects the state, logs
+  `secure boot: enabled/disabled`, and on a Secure Boot machine installs that
+  same shim + signed-GRUB chain (`grub-install --uefi-secure-boot`). With
+  `TOMOS_TEST_FIRMWARE=uefi TOMOS_TEST_SECUREBOOT=1` both installer tests (42
+  unencrypted, 44 LUKS2 + LVM) install, reboot and reach the desktop under
+  enforced Secure Boot. The signed GRUB cannot unlock LUKS2 or LVM itself — its
+  crypto modules are not built in, and Secure Boot forbids loading them from the
+  ESP — which is why encrypted installs get the separate `/boot`. A manual
+  encrypted layout, with no room for a boot partition, still needs Secure Boot
+  switched off.
 * Hyprland needs GPU/DRM+EGL; VM screenshots use software rendering.
 * NVIDIA firmware was dropped to save ~60 MB; `linux-firmware-nvidia-graphics`
   can be added back post-install.

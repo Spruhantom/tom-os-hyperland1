@@ -196,6 +196,8 @@ pub struct Context {
     pub uefi: bool,
     /// UUID for the new root file system.
     pub root_uuid: String,
+    /// UUID for the separate /boot file system of an encrypted erase install.
+    pub boot_uuid: String,
     /// UUID of the new LUKS2 container, written to /etc/crypttab.
     pub luks_uuid: String,
     /// Volume ID for a new EFI partition, 8 hex digits.
@@ -232,9 +234,17 @@ pub fn build_steps(plan: &InstallPlan, ctx: &Context) -> Vec<Step> {
     let fs_name = plan.filesystem.label();
 
     // --- Where things go -------------------------------------------------------------------
-    let (disk, root, esp, erase) = match &plan.storage {
-        Storage::Erase { disk } => (disk.clone(), disks::part_path(disk, 3), Some(disks::part_path(disk, 2)), true),
-        Storage::Manual { root, esp, disk } => (disk.clone(), root.clone(), esp.clone(), false),
+    // An encrypted erase install gets a separate, unencrypted /boot. The shim +
+    // signed-GRUB chain that Secure Boot accepts has no built-in LUKS2/LVM support,
+    // and Secure Boot forbids GRUB from loading those modules from the ESP, so a
+    // GRUB that has to read /boot from inside the container ends at a `grub>` prompt.
+    let separate_boot = matches!(plan.storage, Storage::Erase { .. }) && plan.crypt.is_some();
+    let (disk, root, esp, boot_dev, erase) = match &plan.storage {
+        Storage::Erase { disk } => {
+            let boot = if separate_boot { Some(disks::part_path(disk, 3)) } else { None };
+            (disk.clone(), disks::part_path(disk, if separate_boot { 4 } else { 3 }), Some(disks::part_path(disk, 2)), boot, true)
+        }
+        Storage::Manual { root, esp, disk } => (disk.clone(), root.clone(), esp.clone(), None, false),
     };
     let bios = if erase { true } else { ctx.bios_capable };
 
@@ -246,15 +256,13 @@ pub fn build_steps(plan: &InstallPlan, ctx: &Context) -> Vec<Step> {
 
     // --- Partitions ------------------------------------------------------------------------
     if erase {
-        let script = format!(
-            "label: gpt\n\
-             size=1MiB, type={}, name=\"BIOS boot\"\n\
-             size=512MiB, type={}, name=\"EFI system\"\n\
-             type={}, name=\"tomos\"\n",
-            disks::GPT_BIOS_BOOT.to_uppercase(),
-            disks::GPT_ESP.to_uppercase(),
-            disks::GPT_LINUX.to_uppercase()
-        );
+        let mut script = String::from("label: gpt\n");
+        script.push_str(&format!("size=1MiB, type={}, name=\"BIOS boot\"\n", disks::GPT_BIOS_BOOT.to_uppercase()));
+        script.push_str(&format!("size=512MiB, type={}, name=\"EFI system\"\n", disks::GPT_ESP.to_uppercase()));
+        if separate_boot {
+            script.push_str(&format!("size=1GiB, type={}, name=\"boot\"\n", disks::GPT_LINUX.to_uppercase()));
+        }
+        script.push_str(&format!("type={}, name=\"tomos\"\n", disks::GPT_LINUX.to_uppercase()));
         let mut sfdisk = Cmd::new("sfdisk", &["--wipe", "always", "--wipe-partitions", "always", &disk]);
         sfdisk.stdin = Some(script);
         steps.push(Step {
@@ -265,7 +273,10 @@ pub fn build_steps(plan: &InstallPlan, ctx: &Context) -> Vec<Step> {
                 Action::Run(sfdisk),
                 Action::Try(Cmd::new("partprobe", &[&disk])),
                 Action::Try(Cmd::new("udevadm", &["settle", "--timeout=15"])),
-                Action::WaitFor(vec![disks::part_path(&disk, 1), disks::part_path(&disk, 2), root.clone()]),
+                Action::WaitFor(vec![disks::part_path(&disk, 1), disks::part_path(&disk, 2), root.clone()]
+                    .into_iter()
+                    .chain(boot_dev.clone())
+                    .collect()),
             ],
         });
     }
@@ -279,11 +290,18 @@ pub fn build_steps(plan: &InstallPlan, ctx: &Context) -> Vec<Step> {
         let esp = esp.clone().unwrap_or_default();
         format.push(Action::Run(Cmd::new("mkfs.fat", &["-F", "32", "-n", "TOMOS-EFI", "-i", &ctx.esp_id, &esp])));
     }
+    if let Some(boot) = &boot_dev {
+        // Plain ext4: GRUB reads the kernel and grub.cfg straight from here.
+        format.push(Action::Run(Cmd::new(
+            "mkfs.ext4",
+            &["-F", "-q", "-L", "TOMOS-BOOT", "-U", &ctx.boot_uuid, "-O", "^metadata_csum_seed", boot],
+        )));
+    }
     format.push(Action::Try(Cmd::new("wipefs", &["-a", &root])));
     let mut fs_dev = root.clone();
     if let Some(pass) = plan.crypt.as_ref().map(|c| format!("{}\n", c.passphrase)) {
-        // pbkdf2 instead of argon2: GRUB can only unlock a LUKS2 volume that uses pbkdf2,
-        // and /boot lives inside the encrypted root, so GRUB has to read it.
+        // pbkdf2 instead of argon2: a rescue boot of the signed GRUB can only open a
+        // LUKS2 volume that uses pbkdf2, and the passphrase then still works there.
         format.push(Action::Run(
             Cmd::new(
                 "cryptsetup",
@@ -355,6 +373,10 @@ pub fn build_steps(plan: &InstallPlan, ctx: &Context) -> Vec<Step> {
     } else {
         mount.push(Action::Run(Cmd::new("mount", &[&fs_dev, tg])));
     }
+    if let Some(boot) = &boot_dev {
+        mount.push(Action::Mkdir(t(tg, "/boot")));
+        mount.push(Action::Run(Cmd::new("mount", &[boot, &t(tg, "/boot")])));
+    }
     if let Some(esp) = &esp {
         mount.push(Action::Mkdir(t(tg, "/boot/efi")));
         mount.push(Action::Run(Cmd::new("mount", &[esp, &t(tg, "/boot/efi")])));
@@ -382,6 +404,9 @@ pub fn build_steps(plan: &InstallPlan, ctx: &Context) -> Vec<Step> {
         fstab.push(FstabEntry { spec: root_spec.clone(), mountpoint: "/.snapshots".into(), fstype: "btrfs".into(), options: "subvol=@snapshots,noatime".into(), pass: 0 });
     } else {
         fstab.push(FstabEntry { spec: root_spec, mountpoint: "/".into(), fstype: "ext4".into(), options: "errors=remount-ro".into(), pass: 1 });
+    }
+    if boot_dev.is_some() {
+        fstab.push(FstabEntry { spec: format!("UUID={}", ctx.boot_uuid), mountpoint: "/boot".into(), fstype: "ext4".into(), options: "errors=remount-ro".into(), pass: 2 });
     }
     if let Some(esp) = &esp {
         let spec = if erase { format!("UUID={}", ctx.esp_uuid()) } else { format!("probe:{esp}") };
@@ -578,9 +603,12 @@ pub fn build_steps(plan: &InstallPlan, ctx: &Context) -> Vec<Step> {
     boot.push(set("GRUB_TIMEOUT", if erase { "2" } else { "5" }));
     boot.push(set("GRUB_CMDLINE_LINUX_DEFAULT", "\"quiet splash\""));
     if plan.crypt.is_some() {
-        // /boot is inside the encrypted root, so GRUB itself has to unlock the volume to
-        // find the kernel; without this update-grub and grub-install cannot read it.
-        boot.push(set("GRUB_ENABLE_CRYPTODISK", "y"));
+        // Only a manual encrypted layout still has /boot inside the container: then GRUB
+        // has to unlock the volume to find the kernel. An erase install keeps /boot on
+        // its own unencrypted partition, which is what the signed GRUB can actually read.
+        if boot_dev.is_none() {
+            boot.push(set("GRUB_ENABLE_CRYPTODISK", "y"));
+        }
         // Not just the tool: the initramfs hook is what copies cryptsetup and crypttab
         // into the initramfs. Without it the kernel has no way to unlock root.
         boot.push(Action::Require {
@@ -1174,6 +1202,7 @@ pub fn make_context(plan: &InstallPlan, allow_loop: bool) -> Result<Context, Str
         source,
         uefi: Path::new("/sys/firmware/efi").is_dir(),
         root_uuid: random_uuid(),
+        boot_uuid: random_uuid(),
         luks_uuid: random_uuid(),
         esp_id,
         bios_capable: bios,
@@ -1259,6 +1288,7 @@ pub fn main(dry_run: bool, allow_loop: bool) -> i32 {
                 source: Source::Squashfs(SOURCE_CANDIDATES[0].into()),
                 uefi: Path::new("/sys/firmware/efi").is_dir(),
                 root_uuid: random_uuid(),
+                boot_uuid: random_uuid(),
                 luks_uuid: random_uuid(),
                 esp_id: "ABCD1234".into(),
                 bios_capable: true,
@@ -1314,6 +1344,7 @@ pub fn demo_context() -> Context {
         source: Source::Squashfs(SOURCE_CANDIDATES[0].into()),
         uefi: true,
         root_uuid: "6f1c2b9e-3d4a-4e5f-8a7b-0c1d2e3f4a5b".into(),
+        boot_uuid: "2a3b4c5d-6e7f-4a8b-9c0d-1e2f3a4b5c6d".into(),
         luks_uuid: "0d1e2f3a-4b5c-4d6e-8f70-1a2b3c4d5e6f".into(),
         esp_id: "7E57C0DE".into(),
         bios_capable: true,
@@ -1480,12 +1511,17 @@ mod tests {
         let steps = build_steps(&encrypted(Filesystem::Ext4, true), &ctx(true));
         let cmds = all_cmds(&steps);
         let joined = cmds.join("\n");
-        // LUKS2 with pbkdf2, because GRUB has to unlock it to find the kernel.
+        // LUKS2 with pbkdf2, so a rescue boot of the signed GRUB can still open it.
         assert!(joined.contains(
-            "cryptsetup luksFormat --type luks2 --pbkdf pbkdf2 --batch-mode --label tomos-crypt --uuid 0d1e2f3a-4b5c-4d6e-8f70-1a2b3c4d5e6f /dev/vda3  <<< (hidden)"
+            "cryptsetup luksFormat --type luks2 --pbkdf pbkdf2 --batch-mode --label tomos-crypt --uuid 0d1e2f3a-4b5c-4d6e-8f70-1a2b3c4d5e6f /dev/vda4  <<< (hidden)"
         ));
         // A passphrase on stdin, not --key-file: the boot prompt enters the same bytes.
-        assert!(joined.contains("cryptsetup open /dev/vda3 tomos-crypt  <<< (hidden)"));
+        assert!(joined.contains("cryptsetup open /dev/vda4 tomos-crypt  <<< (hidden)"));
+        // /boot is its own plain ext4 partition: the signed GRUB cannot unlock LUKS2.
+        assert!(joined.contains(
+            "mkfs.ext4 -F -q -L TOMOS-BOOT -U 2a3b4c5d-6e7f-4a8b-9c0d-1e2f3a4b5c6d -O ^metadata_csum_seed /dev/vda3"
+        ));
+        assert!(joined.contains("mount /dev/vda3 /mnt/tomos-target/boot"));
         assert!(!joined.contains("--key-file"), "a key file would include the trailing newline");
         assert!(joined.contains("pvcreate -ff -y /dev/mapper/tomos-crypt"));
         assert!(joined.contains("vgcreate -y tomos /dev/mapper/tomos-crypt"));
@@ -1496,18 +1532,38 @@ mod tests {
         let pos = |needle: &str| cmds.iter().position(|c| c.contains(needle)).unwrap();
         assert!(pos("cryptsetup luksFormat") < pos("cryptsetup open"));
         assert!(pos("cryptsetup open") < pos("pvcreate"));
-        assert!(pos("lvcreate") < pos("mkfs.ext4"));
+        assert!(pos("lvcreate") < pos("mkfs.ext4 -F -q -L tomos"));
         assert!(pos("mkfs.ext4") < pos("unsquashfs"));
         // The passphrase is never logged, and is only ever fed to cryptsetup.
         assert!(!joined.contains("correct horse"));
-        // Unlocking at boot: crypttab for the initramfs, cryptodisk for GRUB.
+        // Unlocking at boot: crypttab for the initramfs; GRUB reads /boot as plain ext4.
         assert_eq!(
             crypttab(&steps).unwrap(),
             "# /etc/crypttab: written by the tomos installer.\n# <name>  <device>  <key file>  <options>\ntomos-crypt\tUUID=0d1e2f3a-4b5c-4d6e-8f70-1a2b3c4d5e6f\tnone\tluks,discard\n"
         );
-        assert!(joined.contains("GRUB_ENABLE_CRYPTODISK=y"));
+        // GRUB reads /boot without unlocking anything, so it must not be told to
+        // unlock at all: that is where the signed chain used to stop at `grub>`.
+        assert!(!joined.contains("GRUB_ENABLE_CRYPTODISK"));
         assert!(joined.contains("check /mnt/tomos-target/usr/share/initramfs-tools/hooks/cryptroot exists"));
-        assert!(pos("GRUB_ENABLE_CRYPTODISK") < pos("grub-install"));
+        let fstab = steps.iter().flat_map(|s| &s.actions).find_map(|a| match a {
+            Action::Fstab { entries, .. } => Some(entries.clone()),
+            _ => None,
+        });
+        let fstab = fstab.unwrap();
+        assert!(fstab.iter().any(|e| e.mountpoint == "/boot" && e.spec == "UUID=2a3b4c5d-6e7f-4a8b-9c0d-1e2f3a4b5c6d" && e.fstype == "ext4"));
+    }
+
+    #[test]
+    fn encrypted_installs_partition_a_separate_boot() {
+        let steps = build_steps(&encrypted(Filesystem::Btrfs, true), &ctx(true));
+        let sf = steps.iter().flat_map(|s| &s.actions).find_map(|a| match a {
+            Action::Run(c) if c.program == "sfdisk" => Some(c.clone()),
+            _ => None,
+        });
+        let script = sf.unwrap().stdin.unwrap();
+        // label + BIOS boot + ESP + boot + root.
+        assert_eq!(script.lines().count(), 5, "{script}");
+        assert!(script.contains("size=1GiB, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, name=\"boot\""), "{script}");
     }
 
     #[test]
