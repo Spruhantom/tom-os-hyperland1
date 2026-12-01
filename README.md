@@ -33,6 +33,7 @@ No root, no system installs, no host changes:
                                    # TOMOS_TEST_FIRMWARE=uefi runs it under OVMF
 ./build/45-secureboot-guard-test.sh  # under enforced Secure Boot, a manual encrypted
                                      # plan must be refused before the first step
+./build/46-installer-tests.sh  # 42, 44 and 45 in one run, under enforced Secure Boot
 ./build/43-run-window.sh      # boot the ISO in a QEMU window on your desktop
 ./build/clean.sh             # delete rebuildable test images (25-30 GB)
                              # --all also drops rootfs, squashfs and downloads
@@ -42,7 +43,10 @@ No root, no system installs, no host changes:
 SMM enforcement, so it needs the secboot code and MS-key variables the image
 ships: `work/rootfs/usr/share/OVMF/OVMF_CODE_4M.secboot.fd` and
 `OVMF_VARS_4M.ms.fd`. Without them it stops with that path named, which means
-the rootfs was built without the `ovmf` package.
+the rootfs was built without the `ovmf` package. `46-installer-tests.sh` runs
+42 and 44 and then 45 in that same firmware by default, keeps a log per test in
+`work/installer-tests/`, and reports every failure rather than stopping at the
+first; `TOMOS_TEST_FIRMWARE=bios` runs 42 and 44 on plain firmware and skips 45.
 
 `build.sh` re-executes itself inside a user namespace when it is not root,
 builds its own toolchain in `.tools/`, the rootfs in `work/rootfs`, and masters
