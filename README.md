@@ -320,7 +320,11 @@ current wallpaper instead.
   crypto modules are not built in, and Secure Boot forbids loading them from the
   ESP — which is why encrypted installs get the separate `/boot`. A manual
   encrypted layout, with no room for a boot partition, still needs Secure Boot
-  switched off.
+  switched off, and the installer says so instead of trying anyway: asked to
+  encrypt an existing partition on an enforced machine, the backend refuses
+  before its first step runs — checked by running it from a live session booted
+  under OVMF with Microsoft's keys — and tells you to erase the disk instead or
+  turn Secure Boot off.
 * Hyprland needs GPU/DRM+EGL; VM screenshots use software rendering.
 * NVIDIA firmware was dropped to save ~60 MB; `linux-firmware-nvidia-graphics`
   can be added back post-install.
