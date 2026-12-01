@@ -34,6 +34,8 @@ No root, no system installs, no host changes:
 ./build/45-secureboot-guard-test.sh  # under enforced Secure Boot, a manual encrypted
                                      # plan must be refused before the first step
 ./build/46-installer-tests.sh  # 42, 44 and 45 in one run, under enforced Secure Boot
+./build/check-installer-tests.sh  # 46's skip, pass and fail paths, with stub tests
+                                  # (no VM, well under a second)
 ./build/43-run-window.sh      # boot the ISO in a QEMU window on your desktop
 ./build/clean.sh             # delete rebuildable test images (25-30 GB)
                              # --all also drops rootfs, squashfs and downloads
