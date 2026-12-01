@@ -468,6 +468,46 @@ rm -rf "$ROOTFS/tmp/ly-src" "$ROOTFS/tmp/ly-zig-cache" "$ROOTFS"/tmp/zig-x86_64-
 if [ "$AUDIT_STUB" = 1 ]; then
 	rm -f "$PAM_PC_DIR/audit.pc"
 fi
+
+# The tomos login screen: ly ships one commented config.ini, so only the keys
+# below change — the rest of upstream's documentation and any option a later
+# ly adds stay in place. The ASCII mark itself is drawn by the Lua animation
+# hook, which needs the file in /etc/ly for both the live session and installs.
+say "theming the ly login screen"
+LY_CONF="$ROOTFS/etc/ly/config.ini"
+[ -f "$LY_CONF" ] || { echo "tomos: ly installed no /etc/ly/config.ini" >&2; exit 1; }
+ly_set() {
+	local key="$1" value="$2"
+	grep -qE "^${key} = " "$LY_CONF" ||
+		{ echo "tomos: ly config has no '${key}' key" >&2; exit 1; }
+	sed -i -E "s|^${key} = .*|${key} = ${value}|" "$LY_CONF"
+}
+ly_set animation lua
+ly_set lua_animation_file /etc/ly/tomos.lua
+ly_set animation_frame_delay 200
+ly_set bg 0x0005080E
+ly_set fg 0x00EAFEFF
+ly_set border_fg 0x0025DDFF
+ly_set error_fg 0x01FF5A6E
+ly_set error_bg 0x0005080E
+ly_set blank_box true
+ly_set box_title tomos
+ly_set box_position_h 0.5
+ly_set box_position_v 0.62
+ly_set clock %H:%M
+ly_set asterisk 0x2022
+ly_set input_len 32
+ly_set numlock false
+ly_set full_color true
+ly_set bigclock none
+ly_set corner_top_left shutdown,restart,password
+ly_set corner_top_right clock
+ly_set corner_bottom_left version
+ly_set corner_bottom_right null
+install -Dm644 "$HERE/config/ly/tomos.lua" "$ROOTFS/etc/ly/tomos.lua"
+in_rootfs "ly --validate-config /etc/ly/config.ini" ||
+	{ echo "tomos: the themed ly config does not validate" >&2; exit 1; }
+say "ly themed: navy/cyan palette, ASCII tomos mark, box below it"
 if [ "$PAM_EXTRACTED" = 1 ]; then
 	rm -rf "$ROOTFS/usr/include/security" "$PAM_PC_DIR"/pam*.pc
 	rm -f "$ROOTFS"/usr/lib/x86_64-linux-gnu/libpam*.so

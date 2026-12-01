@@ -80,8 +80,12 @@ neon scan bar), and `tomos` stays selected as `default.plymouth`, so the splash
 survives kernel upgrades. GRUB uses the same neon artwork.
 
 After the splash, **ly** hosts the login screen on tty2: a TUI session picker
-that authenticates with PAM and starts the Hyprland Wayland session. ly is not
-packaged for Ubuntu, so `20-customize.sh` builds it from source with the pinned
+that authenticates with PAM and starts the Hyprland Wayland session. The login
+screen is themed like the rest of the image — navy box, neon cyan border, the
+tomos wordmark drawn in ASCII above it by ly's Lua animation hook
+(`/etc/ly/tomos.lua`) — and `/etc/ly/config.ini` ships in the squashfs, so live
+sessions and installs get the same screen. ly is not packaged for Ubuntu, so `20-customize.sh` builds
+it from source with the pinned
 Zig toolchain and installs `/usr/bin/ly`, `/etc/pam.d/ly`, `/etc/ly/config.ini`
 and `ly@tty2.service`, which `display-manager.service` points at. The live media
 keeps the `tomos` console on tty1 as a rescue shell; installs have no tty
