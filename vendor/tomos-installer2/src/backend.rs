@@ -1640,7 +1640,10 @@ mod tests {
     fn keyboard_locale_and_autologin() {
         let steps = build_steps(&plan(Storage::Erase { disk: "/dev/vda".into() }, Filesystem::Ext4), &ctx(true));
         let acts: Vec<&Action> = steps.iter().flat_map(|s| &s.actions).collect();
-        assert!(acts.iter().any(|a| matches!(a, Action::Replace { to, .. } if to == "command = \"env XKB_DEFAULT_LAYOUT=gb XKB_DEFAULT_VARIANT=extd ")));
+        assert!(acts.iter().any(|a| matches!(a, Action::Write { path, contents }
+            if path.ends_with("/etc/default/keyboard")
+                && contents.contains("XKBLAYOUT=\"gb\"")
+                && contents.contains("XKBVARIANT=\"extd\""))));
         assert!(acts.iter().any(|a| matches!(a, Action::SetLine { line, .. } if line == "    kb_variant = extd")));
         assert!(acts.iter().any(|a| matches!(a, Action::SetLine { line, .. } if line == "en_GB.UTF-8 UTF-8")));
         // Autologin is ly's, not the old greetd initial_session block.
