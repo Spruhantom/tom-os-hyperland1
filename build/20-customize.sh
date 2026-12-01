@@ -389,6 +389,13 @@ if ! in_rootfs "cd /tmp/tdm-src && CARGO_HOME=/root/.cargo cargo build --release
 fi
 install -Dm755 "$ROOTFS/tmp/tdm-src/target/release/tdm" "$ROOTFS/usr/bin/tdm"
 install -Dm755 "$ROOTFS/tmp/tdm-src/target/release/tdm-greeter" "$ROOTFS/usr/bin/tdm-greeter"
+# TDM 0.1.0 keeps the remembered user in /var/lib/tdm, needs a polkit rule to
+# power off from the login screen, and looks for its mark in /usr/share/tdm.
+install -Dm644 "$HERE/vendor/Tomos-display-manager/data/tdm.tmpfiles" \
+	"$ROOTFS/usr/lib/tmpfiles.d/tdm.conf"
+install -Dm644 "$HERE/vendor/Tomos-display-manager/data/50-tdm-greeter.rules" \
+	"$ROOTFS/etc/polkit-1/rules.d/50-tdm-greeter.rules"
+install -Dm644 "$A/logo.png" "$ROOTFS/usr/share/tdm/logo.png"
 rm -rf "$ROOTFS/tmp/tdm-src"
 
 # --- installer (GTK, same toolchain) ----------------------------------------

@@ -8,5 +8,5 @@ vt = 7
 # modifiers the greeter surface is imported but never presented on some GPUs
 # (and on QEMU's bochs device), leaving a black screen. HOME points at /tmp
 # because /var/lib/greetd belongs to root and cannot hold the shader cache.
-command = "env WLR_DRM_NO_MODIFIERS=1 HOME=/tmp cage -s -- /usr/bin/tdm-greeter"
+command = "env WLR_DRM_NO_MODIFIERS=1 HOME=/tmp GDK_DEBUG=no-portals NO_AT_BRIDGE=1 GSK_RENDERER=cairo cage -s -- /usr/bin/tdm-greeter"
 user = "@GREETD_USER@"

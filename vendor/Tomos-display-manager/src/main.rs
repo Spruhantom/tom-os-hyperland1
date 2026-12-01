@@ -1,18 +1,20 @@
-mod session;
-
-use session::discover_sessions;
+use tdm::config::Config;
+use tdm::session::discover_sessions;
+use tdm::users::discover_users;
 use std::env;
 use std::process::ExitCode;
 
 fn print_help() {
-    println!("TomOS Display Manager (tdm) — session discovery");
+    println!("TomOS Display Manager (tdm) {}", tdm::VERSION);
     println!();
     println!("USAGE:");
     println!("    tdm <COMMAND>");
     println!();
     println!("COMMANDS:");
     println!("    list-sessions    List installed Wayland and X11 desktop sessions");
-    println!("    check            Check session directory access and desktop entries");
+    println!("    list-users       List accounts shown in the greeter user picker");
+    println!("    config           Show the effective greeter configuration");
+    println!("    check            Check sessions, greeter config and greetd setup");
     println!("    version          Print version information");
     println!("    help             Show this help");
 }
@@ -21,7 +23,7 @@ fn run() -> Result<(), String> {
     let command = env::args().nth(1).unwrap_or_else(|| "help".to_owned());
     match command.as_str() {
         "help" | "--help" | "-h" => print_help(),
-        "version" | "--version" | "-V" => println!("tdm {}", env!("CARGO_PKG_VERSION")),
+        "version" | "--version" | "-V" => println!("tdm {}", tdm::VERSION),
         "list-sessions" | "list" => {
             let (sessions, warnings) = discover_sessions();
             if sessions.is_empty() {
@@ -48,11 +50,27 @@ fn run() -> Result<(), String> {
                 eprintln!("warning: {warning}");
             }
         }
+        "list-users" | "users" => {
+            for user in discover_users() {
+                println!("{:<6} {:<16} {}", user.uid, user.name, user.display_name);
+            }
+        }
+        "config" => println!("{:#?}", Config::load()),
         "check" => {
             let (sessions, warnings) = discover_sessions();
             println!("Wayland session directory: /usr/share/wayland-sessions");
             println!("X11 session directory:     /usr/share/xsessions");
             println!("Valid visible sessions:    {}", sessions.len());
+            let greetd = std::fs::read_to_string("/etc/greetd/config.toml").unwrap_or_default();
+            println!(
+                "greetd uses tdm-greeter:   {}",
+                if greetd.contains("tdm-greeter") { "yes" } else { "NO (see /etc/greetd/config.toml)" }
+            );
+            let dm = std::fs::read_link("/etc/systemd/system/display-manager.service")
+                .map(|p| p.display().to_string())
+                .unwrap_or_else(|_| "not set".to_owned());
+            println!("display-manager.service:   {dm}");
+            println!("Greeter theme:             {}", Config::load().theme.name());
             if warnings.is_empty() {
                 println!("Session metadata check:    no errors found");
             } else {

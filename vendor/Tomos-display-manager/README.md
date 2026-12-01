@@ -1,133 +1,93 @@
-# TomOS Display Manager (TDM)
+# TomOS Display Manager (TDM) 0.1.0
 
-A lightweight Linux display-manager project written in Rust for TomOS and other Linux distributions.
+The default login screen of **Tom OS**. TDM is a GTK4 greeter written in Rust
+for [greetd](https://sr.ht/~kennylevinsen/greetd/). It runs fullscreen inside
+the [cage](https://github.com/cage-kiosk/cage) Wayland kiosk compositor and
+uses the Tom OS neon-punk branding (Neon Eclipse wallpaper, TOM OS logo,
+pink `#ff2d96` / cyan `#00f0ff` / purple `#c74cff`, JetBrainsMono Nerd Font).
 
-> **Development status: experimental preview (0.0.6).** TDM includes Wayland/X11 session discovery, a GTK4 session selector, and an initial greetd/PAM authentication and session-launch flow. It has not yet completed end-to-end testing on a real machine. Keep a recovery login path available and do not replace your existing login manager yet.
-
-## Components
-
-### `tdm` — session discovery CLI
-
-- Discovers Wayland sessions in `/usr/share/wayland-sessions`.
-- Discovers X11 sessions in `/usr/share/xsessions`.
-- Reads session names, launch commands, `TryExec`, `Hidden`, and `NoDisplay` desktop-entry keys.
-- Skips hidden entries and entries whose `TryExec` program is unavailable.
-- Tokenizes launch commands into argument arrays; commands are not passed through a shell.
-- Rejects malformed quoting and unsupported desktop-entry field codes.
-
-### `tdm-greeter` — GTK4 greeter
-
-- TomOS dark-charcoal and neon-cyan interface.
-- Shows detected Wayland and X11 sessions in a desktop-session selector.
-- Sends the entered Linux username to greetd using its IPC protocol.
-- Uses greetd as the authentication broker; PAM policy is applied by the host's greetd installation.
-- Handles secret, visible, informational, and error authentication messages.
-- Clears response fields after submission, supports cancellation, and applies socket read/write timeouts.
-- After authentication, sends greetd a `start_session` request containing the selected session's argv and session type.
-- Exits after greetd accepts the session request, allowing greetd to launch the user session.
-
-**Important limitations:** TDM does not implement PAM itself and does not verify passwords. Authentication and launching require a correctly configured greetd instance with `GREETD_SOCK` available and a suitable host PAM configuration. Session startup depends on the installed desktop session's own environment and startup scripts. This initial implementation has not yet been validated end-to-end on different distributions or desktop environments. Keep a separate TTY or recovery login available until that testing is complete.
-
-## Install (Arch, Debian/Ubuntu, Fedora)
-
-The installer builds TDM from source and installs `tdm` and `tdm-greeter` into `/usr/local/bin`. It installs build dependencies and Rust for the current user where needed. It does **not** configure greetd, enable a service, or replace your current display manager.
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/Spruhantom/Tomos-display-manager/main/install.sh | bash
+```
+systemd ─► greetd.service (display-manager.service, VT 7)
+             └─► cage -s -d -m last -- tdm-greeter   (user _greetd)
+                    └─ greetd IPC ($GREETD_SOCK) ─► PAM ─► /usr/bin/tomos-session ─► Hyprland
 ```
 
-Supported distribution families: Arch-based, Debian/Ubuntu-based, and Fedora. Other distributions are rejected rather than guessed. Review the [installer script](install.sh) before running it. TDM is experimental; keep your existing login manager and a recovery TTY available.
+## What changed in the 0.1.0 rewrite
+
+| Area | 0.0.6 | 0.1.0 |
+|---|---|---|
+| Structure | everything in one `greeter.rs` | `tdm` library (`config`, `session`, `users`, `state`, `greetd`) + thin CLI and GUI binaries |
+| Sign-in flow | type user → click → wait for prompt → type password → click | user picker + password on one form, Enter to sign in; extra PAM prompts (OTP, password change) appear inline |
+| Look | generic dark panel | Tom OS neon theme over the system wallpaper, logo, clock/date, hostname; `dark`, `light`, `high-contrast` still available |
+| Users | free-text only | picker from `/etc/passwd` (UID 1000–59999, login shell) plus "Other user…" |
+| Memory | none | remembers last user + session in `/var/lib/tdm/state` (no secrets) |
+| Sessions | passed `Exec` straight through | exports `XDG_SESSION_TYPE`, `XDG_SESSION_DESKTOP`, `XDG_CURRENT_DESKTOP`; Tom OS sessions listed first; X11 sessions wrapped in `startx` (hidden if xinit is missing) |
+| Errors | raw PAM text | "Wrong username or password.", password cleared and refocused, greetd session cancelled cleanly |
+| Extras | — | Caps Lock warning, Escape cancels, GTK4 `AlertDialog` power confirmations, polkit rule for power buttons |
+| Tests | 11 | 27 (config, users, state, session parsing, full greetd conversations against a mock socket, theme CSS) |
+
+Security properties kept from 0.0.6: session `Exec` lines are tokenised to argv
+and never passed to a shell, unsupported `%` field codes are rejected, greetd
+frames are length-checked (max 1 MiB), the password is only held for the
+current attempt and cleared from the entry immediately.
+
+## Files installed in Tom OS
+
+| Path | Purpose |
+|---|---|
+| `/usr/bin/tdm-greeter` | the greeter |
+| `/usr/bin/tdm` | CLI: `tdm list-sessions`, `tdm list-users`, `tdm config`, `tdm check` |
+| `/usr/bin/tomos-dm` | switch login screen: `tomos-dm tdm` (default) / `tomos-dm ly` (fallback) |
+| `/etc/greetd/config.toml` | runs `cage … tdm-greeter` as `_greetd` on VT 7 |
+| `/etc/tdm/greeter.conf` | theme, background, logo, default session/user, power buttons, clock format |
+| `/usr/lib/tmpfiles.d/tdm.conf` | creates `/var/lib/tdm` owned by `_greetd` |
+| `/etc/polkit-1/rules.d/50-tdm-greeter.rules` | lets the greeter suspend / restart / shut down |
+| `/usr/share/tdm/logo.png` | Tom OS logo |
+
+## Configuration (`/etc/tdm/greeter.conf`)
+
+```ini
+theme = neon                 # neon | dark | light | high-contrast
+title = TOM OS
+subtitle = Welcome to Tom OS
+background = /usr/share/backgrounds/tomos/wallpaper-eclipse.png
+logo = /usr/share/tdm/logo.png
+default_session = Tom OS (Hyprland)
+# default_user = tom
+remember = true
+show_users = true
+show_power = true
+clock_format = %H:%M
+date_format = %A %e %B
+```
+
+`TDM_THEME`, `TDM_CONFIG`, `TDM_STATE` and `TDM_WINDOWED=1` override these for testing.
 
 ## Build
 
-Requires Rust 1.83 or newer, GTK4 development files, and `pkg-config`.
-
-On Debian/Ubuntu:
-
 ```sh
-sudo apt install build-essential pkg-config libgtk-4-dev
-```
-
-Build both binaries:
-
-```sh
+sudo apt install cargo rustc pkg-config libgtk-4-dev   # Rust >= 1.83, GTK >= 4.12
+cargo test --release
 cargo build --release
+sudo install -m755 target/release/{tdm,tdm-greeter} /usr/bin/
+sudo install -Dm644 data/greetd-config.toml /etc/greetd/config.toml
+sudo install -Dm644 data/greeter.conf /etc/tdm/greeter.conf
+sudo install -Dm644 data/tdm.tmpfiles /usr/lib/tmpfiles.d/tdm.conf
+sudo install -Dm644 data/50-tdm-greeter.rules /etc/polkit-1/rules.d/50-tdm-greeter.rules
+sudo systemd-tmpfiles --create /usr/lib/tmpfiles.d/tdm.conf
+sudo systemctl enable --force greetd.service
 ```
 
-Binaries:
-- `target/release/tdm`
-- `target/release/tdm-greeter`
+Runtime dependencies: `greetd`, `cage`, `libgtk-4-1`.
 
-## Run
+`examples/greetd_probe.rs` runs the exact login conversation the greeter uses
+against a real greetd. It was used to check Tom OS end to end: correct password
+starts the session as the user with `XDG_SESSION_TYPE=wayland`, wrong password
+starts nothing.
 
-List detected desktop sessions:
+## Recovering if the greeter fails
 
-```sh
-./target/release/tdm list-sessions
-```
+Press `Ctrl+Alt+F2`, log in on the text console and run `sudo tomos-dm ly`,
+then reboot. `sudo tomos-dm tdm` switches back.
 
-Check session metadata:
-
-```sh
-./target/release/tdm check
-```
-
-The greeter must be started by greetd to receive its IPC socket. Running it directly from a normal desktop session will show a connection/configuration error when sign-in is attempted.
-
-## Authentication and session-launch architecture
-
-TDM delegates authentication to greetd and the host's PAM stack. The greetd IPC protocol carries authentication prompts and responses; TDM never reads shadow files, calls password-verification APIs, or stores credentials.
-
-After greetd reports authentication success, TDM sends `start_session` with the selected desktop command as a JSON argument array. It does not use `sh -c` or shell interpolation. The request adds `XDG_SESSION_TYPE=wayland` or `XDG_SESSION_TYPE=x11` to the environment greetd creates from PAM. greetd starts the session after the greeter process exits.
-
-## Packaging and greetd setup
-
-Experimental packaging recipes are provided under `packaging/` for Arch,
-Debian-family, and RPM-family systems. They are starting points, not signed
-or release-validated packages. Build them in clean distribution VMs and
-verify dependencies before distributing them.
-
-An example greetd configuration is installed as documentation by the package
-recipes. Review it before copying it to `/etc/greetd/config.toml`. The example
-uses the `_greetd` account; account names and service setup vary by distro.
-TDM uses the distribution-provided `greetd.service`; it does not install a
-competing display-manager service or enable greetd automatically.
-
-The greeter has dark, light, and high-contrast themes, plus confirmed power
-controls routed through `loginctl`/systemd-logind. See [power and themes](docs/POWER-AND-THEMES.md),
-[systemd setup](docs/SYSTEMD.md), and the [initial security review](docs/SECURITY-REVIEW.md).
-These features still require testing on real greetd sessions and distro images.
-
-See [system testing](docs/TESTING.md) and the [release checklist](docs/RELEASE-CHECKLIST.md)
-before using TDM as a daily login manager.
-
-## Roadmap
-
-- [x] Rust project and CLI foundation
-- [x] Wayland and X11 session discovery
-- [x] Desktop-entry validation and unit tests
-- [x] GTK4 graphical greeter
-- [x] Initial greetd/PAM authentication conversation
-- [x] Secret/visible/info/error prompt handling
-- [x] Authentication cancellation and IPC timeouts
-- [x] Basic greetd IPC framing tests
-- [x] GTK session selector and greetd start_session request
-- [x] Safe argv-based session command parsing (no shell)
-- [ ] Automated end-to-end tests against greetd and PAM
-- [ ] Test Wayland and X11 startup on supported distributions
-- [x] Initial power-off, restart, and suspend controls with confirmation (logind authorization still needs distro testing) with logind authorization and confirmation
-- [ ] Configurable themes and completed accessibility review
-- [ ] Verified systemd/greetd integration and release-ready distro packages
-- [ ] Independent security review and clean-VM installation testing
-
-## Development
-
-```sh
-cargo fmt --all -- --check
-cargo test --all-targets
-cargo clippy --all-targets -- -D warnings
-```
-
-## License
-
-MIT. See [LICENSE](LICENSE).
+MIT licensed — rewrite of https://github.com/Spruhantom/Tomos-display-manager
