@@ -31,10 +31,18 @@ No root, no system installs, no host changes:
                               # TOMOS_TEST_FIRMWARE=uefi runs it under OVMF
 ./build/44-installer-luks-test.sh  # LUKS2 + LVM install, then unlock and boot it
                                    # TOMOS_TEST_FIRMWARE=uefi runs it under OVMF
+./build/45-secureboot-guard-test.sh  # under enforced Secure Boot, a manual encrypted
+                                     # plan must be refused before the first step
 ./build/43-run-window.sh      # boot the ISO in a QEMU window on your desktop
 ./build/clean.sh             # delete rebuildable test images (25-30 GB)
                              # --all also drops rootfs, squashfs and downloads
 ```
+
+`45-secureboot-guard-test.sh` boots the ISO on OVMF with Microsoft's keys and
+SMM enforcement, so it needs the secboot code and MS-key variables the image
+ships: `work/rootfs/usr/share/OVMF/OVMF_CODE_4M.secboot.fd` and
+`OVMF_VARS_4M.ms.fd`. Without them it stops with that path named, which means
+the rootfs was built without the `ovmf` package.
 
 `build.sh` re-executes itself inside a user namespace when it is not root,
 builds its own toolchain in `.tools/`, the rootfs in `work/rootfs`, and masters
