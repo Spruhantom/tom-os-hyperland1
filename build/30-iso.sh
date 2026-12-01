@@ -41,9 +41,16 @@ cp "$A"/select_*.png "$ISO_TREE/boot/grub/themes/tomos/"
 # -all-root normalises the tree (the build ran as fake root), then the pseudo
 # table restores the few ownerships that matter at runtime.
 SQ="$WORK/filesystem.squashfs"
-if [ -s "$SQ" ] && [ "${TOMOS_REBUILD_SQUASH:-0}" != 1 ]; then
+# Reuse the squashfs only when nothing in the rootfs is newer than it: a plain
+# build.sh run restages the rootfs, and reusing an older squashfs once shipped
+# an ISO whose installer predated the fix it was meant to carry.
+if [ -s "$SQ" ] && [ "${TOMOS_REBUILD_SQUASH:-0}" != 1 ] \
+	&& [ -z "$(find "$ROOTFS" -newer "$SQ" -print -quit 2>/dev/null)" ]; then
 	say "reusing squashfs ($(du -h "$SQ" | cut -f1))"
 else
+	if [ -s "$SQ" ]; then
+		say "the rootfs is newer than the squashfs: squashing it again"
+	fi
 	PF="$WORK/squashfs-pf.txt"
 	: >"$PF"
 	MSG_GID="$(awk -F: '$1=="messagebus"{print $3}' "$ROOTFS/etc/group" 2>/dev/null || true)"
