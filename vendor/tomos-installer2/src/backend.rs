@@ -194,6 +194,8 @@ pub struct Context {
     pub source: Source,
     /// Booted in UEFI mode (`/sys/firmware/efi` exists).
     pub uefi: bool,
+    /// The firmware is enforcing Secure Boot (`SecureBoot` efivar is 1).
+    pub secure_boot: bool,
     /// UUID for the new root file system.
     pub root_uuid: String,
     /// UUID for the separate /boot file system of an encrypted erase install.
@@ -1189,6 +1191,34 @@ fn bios_capable(disk: &str) -> bool {
     }
 }
 
+/// Whether the firmware is enforcing Secure Boot.
+///
+/// The efivar is four attribute bytes followed by one value byte; only a 1 means
+/// enforcing, which is the same test the boot step's `SB_ON` shell check makes.
+fn secure_boot_enabled() -> bool {
+    fs::read("/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c")
+        .ok()
+        .and_then(|bytes| bytes.last().copied())
+        .is_some_and(|value| value == 1)
+}
+
+/// Refuses a layout the machine cannot boot, before anything is written.
+///
+/// A manual encrypted layout keeps `/boot` inside the container, and the signed GRUB
+/// that Secure Boot accepts has no built-in LUKS2 or LVM support (and cannot load the
+/// modules), so it would stop at a `grub>` prompt with no kernel. An erase install
+/// gets its own unencrypted `/boot` and is unaffected.
+pub fn check_bootable(plan: &InstallPlan, ctx: &Context) -> Result<(), String> {
+    if ctx.secure_boot && plan.crypt.is_some() && matches!(plan.storage, Storage::Manual { .. }) {
+        return Err("Secure Boot is on, and an encrypted install to an existing partition cannot boot \
+                    with it: the signed GRUB cannot unlock the volume to read /boot. Erase the disk \
+                    instead — an encrypted erase install gets its own unencrypted /boot — or turn \
+                    Secure Boot off."
+            .into());
+    }
+    Ok(())
+}
+
 /// Looks at the machine and makes fresh identifiers.
 pub fn make_context(plan: &InstallPlan, allow_loop: bool) -> Result<Context, String> {
     let source = resolve_source(plan.source.as_deref())?;
@@ -1201,6 +1231,7 @@ pub fn make_context(plan: &InstallPlan, allow_loop: bool) -> Result<Context, Str
         target: TARGET.into(),
         source,
         uefi: Path::new("/sys/firmware/efi").is_dir(),
+        secure_boot: secure_boot_enabled(),
         root_uuid: random_uuid(),
         boot_uuid: random_uuid(),
         luks_uuid: random_uuid(),
@@ -1287,6 +1318,7 @@ pub fn main(dry_run: bool, allow_loop: bool) -> i32 {
                 target: TARGET.into(),
                 source: Source::Squashfs(SOURCE_CANDIDATES[0].into()),
                 uefi: Path::new("/sys/firmware/efi").is_dir(),
+                secure_boot: secure_boot_enabled(),
                 root_uuid: random_uuid(),
                 boot_uuid: random_uuid(),
                 luks_uuid: random_uuid(),
@@ -1300,6 +1332,10 @@ pub fn main(dry_run: bool, allow_loop: bool) -> i32 {
             return 1;
         }
     };
+    if let Err(e) = check_bootable(&plan, &ctx) {
+        emit(Event::Error { text: e });
+        return 2;
+    }
     emit(Event::Log { text: format!("Source: {}  ·  boot mode: {}", ctx.source.path(), if ctx.uefi { "UEFI" } else { "BIOS" }) });
     let steps = build_steps(&plan, &ctx);
     let ok = if dry_run {
@@ -1343,6 +1379,7 @@ pub fn demo_context() -> Context {
         target: TARGET.into(),
         source: Source::Squashfs(SOURCE_CANDIDATES[0].into()),
         uefi: true,
+        secure_boot: false,
         root_uuid: "6f1c2b9e-3d4a-4e5f-8a7b-0c1d2e3f4a5b".into(),
         boot_uuid: "2a3b4c5d-6e7f-4a8b-9c0d-1e2f3a4b5c6d".into(),
         luks_uuid: "0d1e2f3a-4b5c-4d6e-8f70-1a2b3c4d5e6f".into(),
@@ -1564,6 +1601,22 @@ mod tests {
         // label + BIOS boot + ESP + boot + root.
         assert_eq!(script.lines().count(), 5, "{script}");
         assert!(script.contains("size=1GiB, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, name=\"boot\""), "{script}");
+    }
+
+    #[test]
+    fn manual_encryption_is_refused_under_secure_boot() {
+        let mut p = plan(Storage::Manual { root: "/dev/sda5".into(), esp: Some("/dev/sda1".into()), disk: "/dev/sda".into() }, Filesystem::Ext4);
+        p.crypt = Some(Crypt { passphrase: "correct horse battery".into() });
+        let sb = Context { secure_boot: true, ..ctx(true) };
+        let err = check_bootable(&p, &sb).unwrap_err();
+        assert!(err.contains("Secure Boot") && err.contains("Erase the disk"), "{err}");
+        // Plain firmware still boots it the old way; only enforcement refuses.
+        assert_eq!(check_bootable(&p, &ctx(true)), Ok(()));
+        // Neither an unencrypted partition install nor an encrypted erase install
+        // (which gets its own unencrypted /boot) is caught by the guard.
+        p.crypt = None;
+        assert_eq!(check_bootable(&p, &sb), Ok(()));
+        assert_eq!(check_bootable(&encrypted(Filesystem::Ext4, true), &sb), Ok(()));
     }
 
     #[test]
