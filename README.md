@@ -188,16 +188,16 @@ A clean build (`TOMOS_REBUILD_SQUASH=1`, empty `work/rootfs`) measures:
 | part | size |
 |---|---|
 | initrd | 33 MB |
-| squashfs | 1.07 GiB (1,093 MiB) |
-| ISO | 1.23 GB |
+| squashfs | 1.11 GiB (1,143 MiB) |
+| ISO | 1.29 GB |
 
 The initrd carries only the pinned storage and DRM modules: the packaged
 `kms`, `live` and `framebuffer` initramfs hooks are trimmed, so the
 amdgpu/nvidia/radeon firmware no longer comes with it. That is what keeps the
 initrd at 33 MB and lets UEFI boot with 2 GB of RAM.
 
-The rootfs is ~2,965 MiB on disk, so xz lands at about 2.7:1. Measured by
-squashing each tree on its own with the build's settings, the 1,093 MiB
+The rootfs is ~2,965 MiB on disk, so zstd -19 lands at about 2.6:1. Measured by
+squashing each tree on its own with the build's settings, the 1,143 MiB
 squashfs is made of:
 
 | tree | on disk | in the squashfs |
@@ -215,21 +215,25 @@ build deletes: the `linux-firmware-*` packages report 662 MiB against a 303 MiB
 tree. Cutting further means firmware, not desktops: what remains is the Wi-Fi,
 GPU and audio set laptops need, plus `intel-ucode`.
 
-Compression: the build uses `-comp xz -b 1M -Xdict-size 100%`. The same tree,
-measured with the same options:
+Compression: the build uses `-comp zstd -Xcompression-level 19 -b 1M`. The same
+tree, measured with each compressor, plus the time each image takes to reach
+the login screen:
 
-| compressor | squashfs | build | read, 448 MiB of ELF |
-|---|---|---|---|
-| xz (current) | 1,093 MiB | 378 s | 145 MB/s |
-| zstd -19 | 1,143 MiB | 344 s | 1,122 MB/s |
-| zstd -22 | 1,143 MiB | 386 s | — |
-| zstd -15 | 1,208 MiB | 117 s | 1,196 MB/s |
+| compressor | squashfs | build | read, 448 MiB of ELF | to greeter |
+|---|---|---|---|---|
+| zstd -19 (current) | 1,143 MiB | 344 s | 1,122 MB/s | 25.4 s |
+| xz | 1,093 MiB | 378 s | 145 MB/s | 72.3 s |
+| zstd -22 | 1,143 MiB | 386 s | — | — |
+| zstd -15 | 1,208 MiB | 117 s | 1,196 MB/s | — |
 
-zstd decompresses about eight times faster than xz for a 4.6% larger image, and
-at level 19 it is not slower to build. xz is kept because the download is the
-scarce resource; the read column (measured with `unsquashfs -cat` on a warm
-page cache, not a full boot) is the reason to revisit if boot time ever matters
-more than the ISO size.
+xz made the smaller ISO but decompresses about eight times slower, and on the
+real boot path that dominates every file the system reads: three QEMU boots of
+each ISO (KVM, 3 GiB, four vCPUs, timed by detecting the greeter's box border)
+put the medians at 72.3 s for xz and 25.4 s for zstd -19. The two images differ
+only in `/live/filesystem.squashfs` — the initrd and kernel are byte-identical
+— and the extra time sits in the plymouth phase, while userspace reads the
+squashfs. The switch costs 50 MiB of squashfs (ISO 1.23 → 1.29 GB, +4%) and
+buys back 47 s of boot; level 22 saved 91 KiB over 19, so 19 is the setting.
 
 ## Layout
 

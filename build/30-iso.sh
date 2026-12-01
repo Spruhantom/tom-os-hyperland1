@@ -64,7 +64,7 @@ chmod 1777 "$ROOTFS/tmp"
 say "squashing rootfs (this is the slow part)"
 	rm -f "$SQ"
 	mksquashfs "$ROOTFS" "$SQ" \
-		-comp xz -b 1M -Xdict-size 100% -noappend -all-root -pf "$PF" -no-progress \
+		-comp zstd -Xcompression-level 19 -b 1M -noappend -all-root -pf "$PF" -no-progress \
 		-e boot -e var/cache/apt -e var/lib/apt/lists
 fi
 ln -f "$SQ" "$ISO_TREE/live/filesystem.squashfs" 2>/dev/null ||
