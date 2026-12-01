@@ -49,7 +49,7 @@ if [ -s "$SQ" ] && [ "${TOMOS_REBUILD_SQUASH:-0}" != 1 ] \
 	say "reusing squashfs ($(du -h "$SQ" | cut -f1))"
 else
 	if [ -s "$SQ" ]; then
-		say "the rootfs is newer than the squashfs: squashing it again"
+		say "the rootfs is newer than the squashfs ($(find "$ROOTFS" -newer "$SQ" -print -quit 2>/dev/null)): squashing it again"
 	fi
 	PF="$WORK/squashfs-pf.txt"
 	: >"$PF"
@@ -77,9 +77,19 @@ fi
 # The shipped installer must be the binary this run put in the rootfs. A reused
 # squashfs once shipped the previous build's installer, so compare the packaged
 # file with the rootfs one and fail the build instead of shipping a mismatch.
+# Each way the comparison cannot be made gets its own message: under `set -e`
+# a bare sha256sum failure would otherwise stop the build saying nothing.
 say "checking the squashfs carries this build's installer"
+[ -s "$SQ" ] || { echo "tomos: no squashfs at $SQ to check" >&2; exit 1; }
+[ -f "$ROOTFS/usr/bin/tomos-installer" ] \
+	|| { echo "tomos: the rootfs has no /usr/bin/tomos-installer to ship" >&2; exit 1; }
+# `unsquashfs -l` exits 0 for a path it cannot find, so only the extraction
+# itself tells a missing file from a present one.
 want="$(sha256sum "$ROOTFS/usr/bin/tomos-installer" | cut -d' ' -f1)"
-got="$(unsquashfs -cat "$SQ" usr/bin/tomos-installer 2>/dev/null | sha256sum | cut -d' ' -f1)"
+if ! got="$(unsquashfs -cat "$SQ" usr/bin/tomos-installer 2>/dev/null | sha256sum | cut -d' ' -f1)"; then
+	echo "tomos: $SQ has no readable usr/bin/tomos-installer to ship" >&2
+	exit 1
+fi
 if [ "$want" != "$got" ]; then
 	echo "tomos: the squashfs holds a different tomos-installer ($got) than the rootfs ($want)." >&2
 	echo "tomos: rebuild it with TOMOS_REBUILD_SQUASH=1 ./build/build.sh iso" >&2
