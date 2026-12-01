@@ -74,6 +74,18 @@ say "squashing rootfs (this is the slow part)"
 		-comp zstd -Xcompression-level 19 -b 1M -noappend -all-root -pf "$PF" -no-progress \
 		-e boot -e var/cache/apt -e var/lib/apt/lists
 fi
+# The shipped installer must be the binary this run put in the rootfs. A reused
+# squashfs once shipped the previous build's installer, so compare the packaged
+# file with the rootfs one and fail the build instead of shipping a mismatch.
+say "checking the squashfs carries this build's installer"
+want="$(sha256sum "$ROOTFS/usr/bin/tomos-installer" | cut -d' ' -f1)"
+got="$(unsquashfs -cat "$SQ" usr/bin/tomos-installer 2>/dev/null | sha256sum | cut -d' ' -f1)"
+if [ "$want" != "$got" ]; then
+	echo "tomos: the squashfs holds a different tomos-installer ($got) than the rootfs ($want)." >&2
+	echo "tomos: rebuild it with TOMOS_REBUILD_SQUASH=1 ./build/build.sh iso" >&2
+	exit 1
+fi
+
 ln -f "$SQ" "$ISO_TREE/live/filesystem.squashfs" 2>/dev/null ||
 	cp "$SQ" "$ISO_TREE/live/filesystem.squashfs"
 
