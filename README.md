@@ -188,17 +188,48 @@ A clean build (`TOMOS_REBUILD_SQUASH=1`, empty `work/rootfs`) measures:
 | part | size |
 |---|---|
 | initrd | 33 MB |
-| squashfs | 1.07 GB |
+| squashfs | 1.07 GiB (1,093 MiB) |
 | ISO | 1.23 GB |
 
-The squashfs is dominated by Qt (quickshell and the Caelestia shell), Chrome,
-`linux-modules-extra` and the GPU firmware. The initrd carries only the pinned
-storage and DRM modules: the packaged `kms`, `live` and `framebuffer` initramfs
-hooks are trimmed, so the amdgpu/nvidia/radeon firmware no longer comes with it.
-That is what keeps the initrd at 33 MB and lets UEFI boot with 2 GB of RAM.
-Further cutting would mean dropping `linux-modules-extra` (breaks many Wi-Fi and
-USB devices) or Adwaita icons (breaks Thunar and GTK apps), so this is the
-practical floor without losing hardware support.
+The initrd carries only the pinned storage and DRM modules: the packaged
+`kms`, `live` and `framebuffer` initramfs hooks are trimmed, so the
+amdgpu/nvidia/radeon firmware no longer comes with it. That is what keeps the
+initrd at 33 MB and lets UEFI boot with 2 GB of RAM.
+
+The rootfs is ~2,965 MiB on disk, so xz lands at about 2.7:1. Measured by
+squashing each tree on its own with the build's settings, the 1,093 MiB
+squashfs is made of:
+
+| tree | on disk | in the squashfs |
+|---|---|---|
+| `usr/lib/firmware` (after the trim) | 303 MiB | 287 MiB (26%) |
+| `opt/google/chrome` | 460 MiB | 168 MiB (15%) |
+| `usr/lib/x86_64-linux-gnu` (mesa, LLVM, Qt, GTK) | 1,068 MiB | 282 MiB (26%) |
+| `usr/lib/modules/7.0.0-44-generic` | 173 MiB | — |
+
+The firmware is the largest and least compressible item: the blobs are already
+compressed, so 303 MiB on disk stay 287 MiB in the image. Qt is not the driver
+it was once assumed to be — every `libQt6*` together is 72 MiB raw — and dpkg's
+`Installed-Size` overstates firmware badly, because it still counts blobs the
+build deletes: the `linux-firmware-*` packages report 662 MiB against a 303 MiB
+tree. Cutting further means firmware, not desktops: what remains is the Wi-Fi,
+GPU and audio set laptops need, plus `intel-ucode`.
+
+Compression: the build uses `-comp xz -b 1M -Xdict-size 100%`. The same tree,
+measured with the same options:
+
+| compressor | squashfs | build | read, 448 MiB of ELF |
+|---|---|---|---|
+| xz (current) | 1,093 MiB | 378 s | 145 MB/s |
+| zstd -19 | 1,143 MiB | 344 s | 1,122 MB/s |
+| zstd -22 | 1,143 MiB | 386 s | — |
+| zstd -15 | 1,208 MiB | 117 s | 1,196 MB/s |
+
+zstd decompresses about eight times faster than xz for a 4.6% larger image, and
+at level 19 it is not slower to build. xz is kept because the download is the
+scarce resource; the read column (measured with `unsquashfs -cat` on a warm
+page cache, not a full boot) is the reason to revisit if boot time ever matters
+more than the ISO size.
 
 ## Layout
 
