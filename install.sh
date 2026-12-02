@@ -21,9 +21,17 @@ die() { printf '\033[1;31m!!\033[0m %s\n' "$*" >&2; exit 1; }
 # --- host tools --------------------------------------------------------------
 # rsvg-convert renders branding/artwork into work/assets before the chroot
 # exists; perl rewrites one QML file in place. The rest is the ordinary
-# clone/archive/user-namespace set.
+# clone/archive/user-namespace set. --fetch-only needs git and nothing else,
+# since CI runs it on a runner that has no business installing the build tools.
+fetch_only=0
+[ "${1:-}" = "--fetch-only" ] && fetch_only=1
 missing=()
-for tool in git curl python3 tar unshare patch perl rsvg-convert; do
+if [ "$fetch_only" -eq 1 ]; then
+	tools=(git)
+else
+	tools=(git curl python3 tar unshare patch perl rsvg-convert)
+fi
+for tool in "${tools[@]}"; do
 	command -v "$tool" >/dev/null 2>&1 || missing+=("$tool")
 done
 if [ "${#missing[@]}" -gt 0 ]; then
@@ -58,7 +66,7 @@ while read -r name url rev; do
 	git -C "$dir" checkout -q --detach FETCH_HEAD
 done <"$VENDOR_REVS"
 
-if [ "${1:-}" = "--fetch-only" ]; then
+if [ "$fetch_only" -eq 1 ]; then
 	say "vendor sources ready"
 	exit 0
 fi
