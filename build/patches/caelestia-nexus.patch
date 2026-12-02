@@ -1077,3 +1077,93 @@ diff -ruN a/shell.qml b/shell.qml
  
      Background {}
      Drawers {}
+
+diff -ruN a/modules/nexus/PageRegistry.qml b/modules/nexus/PageRegistry.qml
+--- a/modules/nexus/PageRegistry.qml	1970-01-01 01:00:00.000000000 +0100
++++ b/modules/nexus/PageRegistry.qml	2026-12-02 12:30:00.000000000 +0000
+@@ -9,9 +9,9 @@
+     readonly property list<var> pages: [
+         // Appearance
+         {
+-            label: Tr.tr("Wallpaper & style"),
++            label: Tr.tr("Wallpaper"),
+             icon: "palette",
+-            description: Tr.tr("Wallpaper, fonts, colours"),
++            description: Tr.tr("Fonts, theme"),
+             category: "appearance"
+         },
+ 
+@@ -26,20 +26,20 @@
+         {
+             label: Tr.tr("Network"),
+             icon: "wifi",
+-            description: Tr.tr("Wi-Fi, ethernet, VPN"),
++            description: Tr.tr("Wi-Fi, wired"),
+             category: "connectivity"
+         },
+         {
+-            label: Tr.tr("Connected devices"),
++            label: Tr.tr("Devices"),
+             icon: "devices_other",
+-            description: Tr.tr("Bluetooth, pairing"),
++            description: Tr.tr("Bluetooth"),
+             category: "connectivity",
+             noFill: true
+         },
+         {
+             label: Tr.tr("Audio"),
+             icon: "volume_up",
+-            description: Tr.tr("App volumes, sound devices"),
++            description: Tr.tr("App volumes"),
+             category: "connectivity"
+         },
+ 
+@@ -53,7 +53,7 @@
+         {
+             label: Tr.tr("Plugins"),
+             icon: "extension",
+-            description: Tr.tr("Manage plugins"),
++            description: Tr.tr("Extensions"),
+             category: "system"
+         },
+ 
+@@ -61,25 +61,25 @@
+         {
+             label: Tr.tr("Panels"),
+             icon: "dock_to_bottom",
+-            description: Tr.tr("Dashboard, taskbar, launcher, sidebar"),
++            description: Tr.tr("Panels & bars"),
+             category: "shell"
+         },
+         {
+             label: Tr.tr("Apps"),
+             icon: "apps",
+-            description: Tr.tr("Default apps, favourites, hidden apps"),
++            description: Tr.tr("App defaults"),
+             category: "shell"
+         },
+         {
+             label: Tr.tr("Services"),
+             icon: "build",
+-            description: Tr.tr("Poll intervals, lyrics backend"),
++            description: Tr.tr("Intervals"),
+             category: "shell"
+         },
+         {
+-            label: Tr.tr("Language & region"),
++            label: Tr.tr("Language"),
+             icon: "globe",
+-            description: Tr.tr("UI language, weather location, display units"),
++            description: Tr.tr("Locale, units"),
+             category: "shell"
+         },
+ 
+@@ -87,7 +87,7 @@
+         {
+             label: Tr.tr("About"),
+             icon: "info",
+-            description: Tr.tr("System information, credits"),
++            description: Tr.tr("System info"),
+             category: "about"
+         },
+     ]
