@@ -339,7 +339,7 @@ diff -ruN a/modules/nexus/pages/PluginsPage.qml b/modules/nexus/pages/PluginsPag
 +        RowButton {
 +            icon: "refresh"
 +            text: Tr.tr("Reload plugins")
-+            subtext: Tr.tr("Re-read plugin folders and restart enabled plugins")
++            subtext: Tr.tr("Re-read plugin folders")
 +            onClicked: {
 +                Plugins.refresh();
 +                Plugins.reload();
@@ -349,7 +349,7 @@ diff -ruN a/modules/nexus/pages/PluginsPage.qml b/modules/nexus/pages/PluginsPag
 +        RowButton {
 +            icon: "shield"
 +            text: Tr.tr("Safe mode")
-+            subtext: Plugins.disabledAtStartup ? Tr.tr("On: no plugins were loaded this session") : Tr.tr("Start with tomos-shell --no-plugins")
++            subtext: Plugins.disabledAtStartup ? Tr.tr("On: no plugins loaded") : Tr.tr("Start with --no-plugins")
 +            disabled: true
 +        }
 +
@@ -357,7 +357,7 @@ diff -ruN a/modules/nexus/pages/PluginsPage.qml b/modules/nexus/pages/PluginsPag
 +            last: true
 +            icon: "help"
 +            text: Tr.tr("Plugin format")
-+            subtext: Tr.tr("One folder per plugin with a Main.qml, the folder name is the plugin name")
++            subtext: Tr.tr("One folder, one Main.qml")
 +            disabled: true
 +        }
 +    }
