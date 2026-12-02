@@ -26,7 +26,7 @@ No root, no system installs, no host changes:
 ./build/build.sh              # toolchain -> rootfs -> customize -> iso
 ./build/build.sh iso          # run one stage
 ./build/40-verify.sh          # inspect the image
-./build/41-boot-test.sh       # boot the ISO in QEMU, capture frames
+./build/41-boot-test.sh       # boot, sign in, open kitty+fastfetch and the editor, assert them
 ./build/42-installer-test.sh  # unattended install, then boot the installed disk
                               # TOMOS_TEST_FIRMWARE=uefi runs it under OVMF
 ./build/44-installer-luks-test.sh  # LUKS2 + LVM install, then unlock and boot it
