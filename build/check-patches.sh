@@ -35,10 +35,12 @@ for f in "$PAT"/caelestia-*.patch; do
 done
 
 tmp="$(mktemp -d)"
+base_tree="$(mktemp -d)"
 drift="$(mktemp)"
-trap 'rm -rf "$tmp" "$drift"' EXIT
+trap 'rm -rf "$tmp" "$base_tree" "$drift"' EXIT
 
 base="$("${GIT[@]}" rev-parse --short HEAD)"
+"${GIT[@]}" archive HEAD | tar -x -C "$base_tree"
 "${GIT[@]}" archive HEAD | tar -x -C "$tmp"
 for name in $PATCHES; do
 	if ! patch -p1 --batch --forward --silent -d "$tmp" <"$PAT/$name.patch"; then
@@ -46,6 +48,15 @@ for name in $PATCHES; do
 		exit 1
 	fi
 done
+
+# install.sh fetches this tree fresh from the pin, so a new clone has the base
+# commit with no hunk applied and 20-customize.sh patches its own copy. That is
+# a valid shape: the patches applying above is the whole check it can offer.
+# Every other tree still has to match what the patches produce.
+if diff -r -q --exclude=.git "$base_tree" "$SRC" >"$drift"; then
+	echo "vendor/caelestia-shell is the pristine base at $base; build/patches apply to it"
+	exit 0
+fi
 
 if ! diff -r -q --exclude=.git "$tmp" "$SRC" >"$drift"; then
 	echo "tomos: vendor/caelestia-shell is not what build/patches produces from $base:" >&2

@@ -3,6 +3,7 @@
 #
 #   ./install.sh            build everything: toolchain, rootfs, iso
 #   ./install.sh iso        run a single build stage (see build/build.sh)
+#   ./install.sh --fetch-only   fetch the vendored sources and stop
 #
 # The build needs no root: build/build.sh re-executes itself inside a user
 # namespace and unpacks xorriso, mksquashfs and GRUB into .tools/. The host
@@ -56,6 +57,11 @@ while read -r name url rev; do
 	fi
 	git -C "$dir" checkout -q --detach FETCH_HEAD
 done <"$VENDOR_REVS"
+
+if [ "${1:-}" = "--fetch-only" ]; then
+	say "vendor sources ready"
+	exit 0
+fi
 
 say "building out/tomos-1.0-neon-amd64.iso (a cold build takes a while)"
 exec bash "$HERE/build/build.sh" "$@"

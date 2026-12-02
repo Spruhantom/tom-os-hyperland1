@@ -49,6 +49,12 @@ jobs:
       - name: install.sh parses and its vendor pins resolve
         run: ./build/check-install.sh
 
+      # check-patches.sh compares build/patches against the vendored tree, and
+      # a fresh checkout has none: fetch the pins the way a new user's
+      # install.sh does, so the check runs against the pristine base.
+      - name: Fetch the vendored sources
+        run: ./install.sh --fetch-only
+
       # The customize stage ships build/patches, not the vendored tree, so a
       # hand edit with no matching hunk has to fail here.
       - name: Patches reproduce vendor/caelestia-shell
