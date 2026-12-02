@@ -41,15 +41,25 @@ cp "$A"/select_*.png "$ISO_TREE/boot/grub/themes/tomos/"
 # -all-root normalises the tree (the build ran as fake root), then the pseudo
 # table restores the few ownerships that matter at runtime.
 SQ="$WORK/filesystem.squashfs"
-# Reuse the squashfs only when nothing in the rootfs is newer than it: a plain
-# build.sh run restages the rootfs, and reusing an older squashfs once shipped
-# an ISO whose installer predated the fix it was meant to carry.
+# Reuse the squashfs only when it was made from this exact rootfs content.
+# mtimes cannot answer that: a warm build.sh rewrites apt config and logs and
+# leaves work/rootfs/tmp, /dev and /run newer than the image even when no
+# payload changed, so an mtime check squashed a 1.2 GB tree on every warm build.
+# Compare the content instead. Reusing an older squashfs once shipped an ISO
+# whose installer predated the fix it was meant to carry, so the packaging check
+# below still compares the squashfs' installer with the rootfs one.
+say "fingerprinting rootfs"
+ROOTFS_SHA="$(rootfs_hash)"
 if [ -s "$SQ" ] && [ "${TOMOS_REBUILD_SQUASH:-0}" != 1 ] \
-	&& [ -z "$(find "$ROOTFS" -newer "$SQ" -print -quit 2>/dev/null)" ]; then
-	say "reusing squashfs ($(du -h "$SQ" | cut -f1))"
+	&& [ -f "$SQ.rootfs" ] && [ "$(cat "$SQ.rootfs")" = "$ROOTFS_SHA" ]; then
+	say "reusing squashfs ($(du -h "$SQ" | cut -f1), rootfs unchanged)"
 else
-	if [ -s "$SQ" ]; then
-		say "the rootfs is newer than the squashfs ($(find "$ROOTFS" -newer "$SQ" -print -quit 2>/dev/null)): squashing it again"
+	if [ ! -s "$SQ" ]; then
+		:
+	elif [ -f "$SQ.rootfs" ]; then
+		say "the rootfs differs from the one squashed ($ROOTFS_SHA, cached $(cat "$SQ.rootfs")): squashing it again"
+	else
+		say "no rootfs fingerprint beside the squashfs: squashing it again"
 	fi
 	PF="$WORK/squashfs-pf.txt"
 	: >"$PF"
@@ -73,6 +83,9 @@ say "squashing rootfs (this is the slow part)"
 	mksquashfs "$ROOTFS" "$SQ" \
 		-comp zstd -Xcompression-level 19 -b 1M -noappend -all-root -pf "$PF" -no-progress \
 		-e boot -e var/cache/apt -e var/lib/apt/lists
+	# Record what this image was made from, so the next build can tell a warm
+	# rebuild from an edited tree without trusting mtimes.
+	printf '%s\n' "$ROOTFS_SHA" >"$SQ.rootfs"
 fi
 # The shipped installer must be the binary this run put in the rootfs. A reused
 # squashfs once shipped the previous build's installer, so compare the packaged

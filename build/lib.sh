@@ -87,6 +87,31 @@ require_iso_matches_build() {
 	say "ISO matches the build record (installer ${want_inst:0:12}, git $(sed -n 's/^git=//p' "$stamp"))"
 }
 
+# rootfs_hash DIR — fingerprint of the tree mksquashfs packs.
+# Timestamps cannot tell whether a squashfs is current: every stage rewrites apt
+# config and logs, and even a warm rebuild that changed no payload leaves
+# work/rootfs/tmp, /dev and /run newer than the image. Hash what the image
+# carries instead — names, modes, symlink targets and contents — minus the
+# paths it never ships: boot (excluded with -e boot) and the scratch trees that
+# are emptied before squashing anyway. Regenerable caches are out too: Python's
+# __pycache__ stores the source's mtime, and the fontconfig, ldconfig and pip
+# caches are rebuilt by their triggers, so they change bytes on every build
+# without the system having changed. The sources they cache are still hashed.
+rootfs_hash() {
+	local dir="${1:-$ROOTFS}"
+	local prune=(-path ./boot -o -path ./proc -o -path ./sys -o -path ./dev
+		-o -path ./run -o -path ./tmp -o -path ./var/cache
+		-o -path ./var/lib/apt/lists -o -path ./var/log
+		-o -path ./root/.cache -o -name __pycache__)
+	(
+		cd "$dir" || exit 1
+		find . \( "${prune[@]}" \) -prune -o \
+			\( -type d -o -type l -o -type f \) -printf '%y %m %p %l\n' | LC_ALL=C sort
+		find . \( "${prune[@]}" \) -prune -o -type f -print0 |
+			LC_ALL=C sort -z | xargs -0 -r sha256sum
+	) | sha256sum | cut -d' ' -f1
+}
+
 # --- build caches ------------------------------------------------------------
 # Most of a rebuild is compiling sources that did not change: quickshell alone
 # is 1331 ninja steps, the caelestia plugin 223, plus two Rust programs and a

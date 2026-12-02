@@ -498,50 +498,65 @@ if [ ! -s "$ZIG_TAR" ]; then
 	curl -fL --retry 3 -o "$ZIG_TAR" https://ziglang.org/download/0.17.0/zig-x86_64-linux-0.17.0.tar.xz ||
 		{ echo "tomos: could not download zig" >&2; exit 1; }
 fi
-rm -rf "$ROOTFS/tmp/ly-src" "$ROOTFS/tmp/ly-zig-cache" "$ROOTFS"/tmp/zig-x86_64-linux-*
-mkdir -p "$ROOTFS/tmp/ly-src"
-# --no-same-owner: the archives carry uid 1000 entries and the build's user
-# namespace can only map root, so a plain extract fails to chown them
-tar -xzf "$LY_TAR" -C "$ROOTFS/tmp/ly-src" --strip-components=1 --no-same-owner
-tar -xf "$ZIG_TAR" -C "$ROOTFS/tmp" --no-same-owner
-ZIG_BIN="$(basename "$(echo "$ROOTFS"/tmp/zig-x86_64-linux-*)")/zig"
-# ly links against pam. libpam0g-dev cannot be installed here: it upgrades
-# libpam-modules-bin, whose unpack chowns a file to root:shadow, an id this
-# user namespace cannot map. The headers and linker symlinks are taken out of
-# the .deb directly and removed again once ly is built.
+# ly's Zig build embeds a build-cache path hash that differs between two builds
+# of the same sources, so rebuilding it on every run would hand each build a
+# different /usr/bin/ly and force 30-iso.sh to squash again (it compares content,
+# not mtimes). Build it again only when its inputs change: the two tarballs and
+# the flags below.
+LY_KEY="$(printf '%s\n' \
+	"$(sha256sum "$LY_TAR" | cut -d' ' -f1)" \
+	"$(sha256sum "$ZIG_TAR" | cut -d' ' -f1)" \
+	'-Doptimize=ReleaseSafe -Denable_x11_support=false -Dinit_system=systemd' |
+	sha256sum | cut -d' ' -f1)"
 PAM_EXTRACTED=0
-if [ ! -f "$ROOTFS/usr/include/security/pam_appl.h" ]; then
-	say "taking the pam headers out of libpam0g-dev"
-	in_rootfs "cd /tmp && apt-get download libpam0g-dev" >/dev/null ||
-		{ echo "tomos: could not download libpam0g-dev" >&2; exit 1; }
-	in_rootfs "cd /tmp && dpkg-deb --fsys-tarfile libpam0g-dev_*.deb | tar -x --no-same-owner -C /" ||
-		{ echo "tomos: could not unpack libpam0g-dev" >&2; exit 1; }
-	PAM_EXTRACTED=1
-fi
-[ -f "$ROOTFS/usr/include/security/pam_appl.h" ] ||
-	{ echo "tomos: the pam headers are missing" >&2; exit 1; }
-# pam.pc lists libaudit as a private requirement and pkg-config aborts without
-# its .pc file; nothing here links libaudit, so an empty stub is enough.
 PAM_PC_DIR="$ROOTFS/usr/lib/x86_64-linux-gnu/pkgconfig"
-AUDIT_STUB=0
-if [ ! -f "$PAM_PC_DIR/audit.pc" ]; then
-	install -d "$PAM_PC_DIR"
-	printf 'Name: audit\nDescription: tomos build stub\nVersion: 1.0\nLibs:\nCflags:\n' >"$PAM_PC_DIR/audit.pc"
-	AUDIT_STUB=1
-fi
-if ! in_rootfs "cd /tmp/ly-src && ZIG_GLOBAL_CACHE_DIR=/tmp/ly-zig-cache ZIG_LOCAL_CACHE_DIR=/tmp/ly-zig-cache /tmp/$ZIG_BIN build -Doptimize=ReleaseSafe -Denable_x11_support=false -Dinit_system=systemd installexe"; then
-	echo "tomos: the ly build failed" >&2
-	exit 1
+if [ -x "$ROOTFS/usr/bin/ly" ] && [ "$(cat "$WORK/ly.key" 2>/dev/null)" = "$LY_KEY" ]; then
+	say "reusing the ly build (sources unchanged)"
+else
+	rm -rf "$ROOTFS/tmp/ly-src" "$ROOTFS/tmp/ly-zig-cache" "$ROOTFS"/tmp/zig-x86_64-linux-*
+	mkdir -p "$ROOTFS/tmp/ly-src"
+	# --no-same-owner: the archives carry uid 1000 entries and the build's user
+	# namespace can only map root, so a plain extract fails to chown them
+	tar -xzf "$LY_TAR" -C "$ROOTFS/tmp/ly-src" --strip-components=1 --no-same-owner
+	tar -xf "$ZIG_TAR" -C "$ROOTFS/tmp" --no-same-owner
+	ZIG_BIN="$(basename "$(echo "$ROOTFS"/tmp/zig-x86_64-linux-*)")/zig"
+	# ly links against pam. libpam0g-dev cannot be installed here: it upgrades
+	# libpam-modules-bin, whose unpack chowns a file to root:shadow, an id this
+	# user namespace cannot map. The headers and linker symlinks are taken out
+	# of the .deb directly and removed again once ly is built.
+	if [ ! -f "$ROOTFS/usr/include/security/pam_appl.h" ]; then
+		say "taking the pam headers out of libpam0g-dev"
+		in_rootfs "cd /tmp && apt-get download libpam0g-dev" >/dev/null ||
+			{ echo "tomos: could not download libpam0g-dev" >&2; exit 1; }
+		in_rootfs "cd /tmp && dpkg-deb --fsys-tarfile libpam0g-dev_*.deb | tar -x --no-same-owner -C /" ||
+			{ echo "tomos: could not unpack libpam0g-dev" >&2; exit 1; }
+		PAM_EXTRACTED=1
+	fi
+	[ -f "$ROOTFS/usr/include/security/pam_appl.h" ] ||
+		{ echo "tomos: the pam headers are missing" >&2; exit 1; }
+	# pam.pc lists libaudit as a private requirement and pkg-config aborts
+	# without its .pc file; nothing here links libaudit, so a stub is enough.
+	AUDIT_STUB=0
+	if [ ! -f "$PAM_PC_DIR/audit.pc" ]; then
+		install -d "$PAM_PC_DIR"
+		printf 'Name: audit\nDescription: tomos build stub\nVersion: 1.0\nLibs:\nCflags:\n' >"$PAM_PC_DIR/audit.pc"
+		AUDIT_STUB=1
+	fi
+	if ! in_rootfs "cd /tmp/ly-src && ZIG_GLOBAL_CACHE_DIR=/tmp/ly-zig-cache ZIG_LOCAL_CACHE_DIR=/tmp/ly-zig-cache /tmp/$ZIG_BIN build -Doptimize=ReleaseSafe -Denable_x11_support=false -Dinit_system=systemd installexe"; then
+		echo "tomos: the ly build failed" >&2
+		exit 1
+	fi
+	rm -rf "$ROOTFS/tmp/ly-src" "$ROOTFS/tmp/ly-zig-cache" "$ROOTFS"/tmp/zig-x86_64-linux-* \
+		"$ROOTFS"/tmp/libpam0g-dev_*.deb
+	if [ "$AUDIT_STUB" = 1 ]; then
+		rm -f "$PAM_PC_DIR/audit.pc"
+	fi
+	printf '%s\n' "$LY_KEY" >"$WORK/ly.key"
 fi
 for f in usr/bin/ly etc/pam.d/ly usr/lib/systemd/system/ly@.service etc/ly/config.ini; do
 	[ -e "$ROOTFS/$f" ] || { echo "tomos: ly did not install $f" >&2; exit 1; }
 done
 say "ly installed into /usr/bin with its PAM service and systemd unit"
-rm -rf "$ROOTFS/tmp/ly-src" "$ROOTFS/tmp/ly-zig-cache" "$ROOTFS"/tmp/zig-x86_64-linux-* \
-	"$ROOTFS"/tmp/libpam0g-dev_*.deb
-if [ "$AUDIT_STUB" = 1 ]; then
-	rm -f "$PAM_PC_DIR/audit.pc"
-fi
 
 # The tomos login screen: ly ships one commented config.ini, so only the keys
 # below change — the rest of upstream's documentation and any option a later

@@ -32,7 +32,7 @@ if [ "${1:-}" = "--all" ]; then
 	# The customised rootfs is the expensive stage to rebuild (~10 min), so it
 	# only goes when explicitly asked for; the squashfs and the staging tree are
 	# always cheaper to recreate than to keep.
-	for a in rootfs iso filesystem.squashfs iso-run.log cache/build; do
+	for a in rootfs iso filesystem.squashfs filesystem.squashfs.rootfs ly.key iso-run.log cache/build; do
 		rm -rf "${WORK:?}/$a"
 	done
 fi

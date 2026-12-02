@@ -66,7 +66,10 @@ to the 1280x800 console layout; `TOMOS_TEST_SWITCH_X` and
 plugin's, and the two Rust target dirs plus the word editor's toolchain. Each is
 keyed by a content hash of its sources, the flags it is built with and the
 compiler versions, so an edited source discards the cache instead of reusing
-objects from a different tree; `./build/clean.sh --all` removes it.
+objects from a different tree; `./build/clean.sh --all` removes it. ly's Zig build
+embeds a cache-path hash that changes between two builds of the same sources, so
+it is built once and kept (keyed by its two tarballs and flags in `work/ly.key`)
+until those change.
 
 Every ISO gets `out/<iso>.build` next to it, written from the finished image:
 git revision, whether the tree was dirty, and the checksums of the ISO, its
@@ -79,8 +82,11 @@ rootfs that exists but has no `usr/bin/tomos-installer` is refused.
 
 `build.sh` re-executes itself inside a user namespace when it is not root,
 builds its own toolchain in `.tools/`, the rootfs in `work/rootfs`, and masters
-a hybrid BIOS+UEFI ISO. Switches: `TOMOS_REBUILD_SQUASH=1` forces a squashfs
-rebuild, `TOMOS_GRUB_EARLY=<file>` swaps the embedded GRUB config
+a hybrid BIOS+UEFI ISO. The squashfs is reused when a content fingerprint of
+`work/rootfs` matches the one recorded beside it, so a warm rebuild that changed
+no payload skips the several-minute squash (mtimes cannot decide this: every
+build rewrites apt config and logs). Switches: `TOMOS_REBUILD_SQUASH=1` forces a
+squashfs rebuild, `TOMOS_GRUB_EARLY=<file>` swaps the embedded GRUB config
 (`branding/grub/early-debug.cfg` adds serial debug output).
 
 ## Guide
