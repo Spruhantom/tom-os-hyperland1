@@ -767,6 +767,22 @@ else
 fi
 rm -f "$ROOTFS/tmp/caelestia-nexus.patch"
 
+# The plugins' status cards live in Nexus > Plugins, next to the other
+# settings, and each plugin's Settings.qml is loaded there. Same idempotent
+# pattern as the patches above.
+say "applying the caelestia plugin-settings patch"
+install -Dm644 "$HERE/build/patches/caelestia-plugin-settings.patch" \
+	"$ROOTFS/tmp/caelestia-plugin-settings.patch"
+if in_rootfs "cd /tmp/cs-src && patch -p1 --batch --forward --dry-run < /tmp/caelestia-plugin-settings.patch >/dev/null"; then
+	in_rootfs "cd /tmp/cs-src && patch -p1 --batch --forward < /tmp/caelestia-plugin-settings.patch"
+elif in_rootfs "cd /tmp/cs-src && patch -p1 --batch --reverse --dry-run < /tmp/caelestia-plugin-settings.patch >/dev/null"; then
+	say "plugin-settings changes already present in the vendored tree"
+else
+	echo "tomos: the caelestia plugin-settings patch does not apply" >&2
+	exit 1
+fi
+rm -f "$ROOTFS/tmp/caelestia-plugin-settings.patch"
+
 # quickshell is the bulk of a build (1331 ninja steps), so its build tree is
 # cached; the key covers the sources, the flags below and the toolchain that
 # compiles them, since the objects embed all three.
@@ -814,7 +830,8 @@ CS_VER="${CS_VER#v}"
 CS_PATCH_KEY="$(cat "$HERE"/build/patches/caelestia-topbar.patch \
 	"$HERE"/build/patches/caelestia-icon-size.patch \
 	"$HERE"/build/patches/caelestia-status-icons-spacing.patch \
-	"$HERE"/build/patches/caelestia-nexus.patch | sha256sum | cut -d' ' -f1)"
+	"$HERE"/build/patches/caelestia-nexus.patch \
+	"$HERE"/build/patches/caelestia-plugin-settings.patch | sha256sum | cut -d' ' -f1)"
 CS_KEY="$(tree_hash "$HERE/vendor/caelestia-shell" \
 	"patches=$CS_PATCH_KEY" "version=$CS_VER-$CS_REV" "quickshell=$QS_KEY")"
 cache_restore caelestia "$CS_KEY" "$ROOTFS/tmp/cs-src/build" || true

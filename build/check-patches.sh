@@ -17,7 +17,7 @@ GIT=(git -C "$SRC" -c safe.directory=*)
 # Apply order matters: each patch is written against the tree the ones before it
 # leave behind. A patch file that is not listed here fails the check rather than
 # being silently skipped.
-PATCHES="caelestia-topbar caelestia-icon-size caelestia-status-icons-spacing caelestia-nexus"
+PATCHES="caelestia-topbar caelestia-icon-size caelestia-status-icons-spacing caelestia-nexus caelestia-plugin-settings"
 # patches a tree other than the vendored shell
 OTHER="caelestia-cli-chrome-headless"
 

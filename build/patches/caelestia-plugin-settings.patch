@@ -1,0 +1,51 @@
+diff -ruN a/modules/nexus/pages/PluginsPage.qml b/modules/nexus/pages/PluginsPage.qml
+--- a/modules/nexus/pages/PluginsPage.qml	2026-12-02 20:48:55.823086821 +0000
++++ b/modules/nexus/pages/PluginsPage.qml	2026-12-02 20:48:55.823259597 +0000
+@@ -58,7 +58,7 @@
+                     Layout.fillWidth: true
+                     horizontalAlignment: Text.AlignHCenter
+                     wrapMode: Text.WordWrap
+-                    text: Tr.tr("Add a folder under %1 with a Main.qml inside it").arg(Paths.shortenHome(Plugins.dir))
++                    text: Tr.tr("Add a folder under %1 with a Main.qml, and a Settings.qml for its page here").arg(Paths.shortenHome(Plugins.dir))
+                     color: Colours.palette.m3outlineVariant
+                     font: Tokens.font.body.small
+                 }
+@@ -83,6 +83,38 @@
+             }
+         }
+ 
++        SectionHeader {
++            visible: Plugins.activeCount > 0
++            text: Tr.tr("Status")
++        }
++
++        Repeater {
++            model: Plugins.installed
++
++            Loader {
++                id: pluginSettings
++
++                required property var modelData
++
++                readonly property bool isOn: Plugins.isEnabled(modelData.name)
++
++                // A plugin without a Settings.qml keeps only its switch above.
++                property bool missing: false
++
++                Layout.fillWidth: true
++                visible: isOn && !missing
++                active: visible
++                source: `file://${modelData.path}/Settings.qml`
++
++                onIsOnChanged: missing = false
++
++                onStatusChanged: {
++                    if (status === Loader.Error)
++                        missing = true;
++                }
++            }
++        }
++
+         SectionHeader {
+             text: Tr.tr("Manage")
+         }

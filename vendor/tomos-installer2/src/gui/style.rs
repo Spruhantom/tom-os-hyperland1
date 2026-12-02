@@ -66,6 +66,13 @@ entry, passwordentry, searchentry { padding: 0 12px; }
 entry:focus-within, passwordentry:focus-within, spinbutton:focus-within, searchentry:focus-within,
 dropdown > button:hover, dropdown > button:focus { border-color: @CYAN@; box-shadow: 0 0 10px alpha(@CYAN@,0.55); }
 entry > text > placeholder, passwordentry > text > placeholder { color: alpha(@MUTED@,0.85); }
+/* The text node and its selection are drawn by GtkText, not by entry: left to
+   the theme they paint the light Adwaita selection and caret into the dark
+   field, which reads as white lines while typing. */
+entry > text, passwordentry > text, searchentry > text {
+  background-color: transparent; color: @FG@; caret-color: @CYAN@; }
+entry > text > selection, passwordentry > text > selection, searchentry > text > selection {
+  background-color: alpha(@CYAN@,0.35); color: @FG@; }
 spinbutton > button { background: none; border: none; color: @CYAN@; box-shadow: none; }
 popover > contents, popover > arrow { background-color: @CARD@; border: 1px solid @PINK@; color: @FG@; }
 popover listview > row:selected, popover row:hover { background-color: alpha(@PINK@,0.30); }
@@ -83,9 +90,15 @@ checkbutton check, checkbutton radio { background-image: none; background-color:
 checkbutton check:checked, checkbutton radio:checked { background-color: @PINK@; border-color: @PINK@; color: @BG@; }
 .ti-option { background-color: alpha(@BG@,0.55); border: 1px solid alpha(@PURPLE@,0.35); border-radius: 12px; padding: 10px 14px; }
 .ti-option.selected { border-color: @PINK@; background-color: alpha(@PINK@,0.12); box-shadow: 0 0 12px alpha(@PINK@,0.4); }
-switch { background-color: alpha(@MUTED@,0.35); border: 1px solid alpha(@MUTED@,0.6); }
+/* One size for every switch. The Encrypt/LVM pair sits in a narrow option box
+   and "Sign in automatically" in a wide row; left at their natural sizes the
+   two rows drew switches of different widths. */
+switch { background-color: alpha(@MUTED@,0.35); border: 1px solid alpha(@MUTED@,0.6);
+  min-width: 46px; min-height: 24px; padding: 0; border-radius: 999px; }
 switch:checked { background-color: @PINK@; border-color: @PINK@; }
-switch > slider { background-color: @FG@; }
+switch > slider { background-color: @FG@; min-width: 20px; min-height: 20px;
+  margin: 2px; border-radius: 999px; }
+switch:checked > slider { background-color: @BG@; }
 
 button.ti-primary { background-image: linear-gradient(90deg, @PINK@, @PURPLE@ 55%, @CYAN@); color: @BG@;
   font-weight: 900; letter-spacing: 3px; border: none; border-radius: 10px; padding: 9px 26px; min-height: 22px;

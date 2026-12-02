@@ -190,6 +190,16 @@ fn field(name: &str, widget: &impl IsA<gtk::Widget>) -> gtk::Box {
     b
 }
 
+/// One size for every switch, whatever box it lands in. A switch defaults to
+/// Fill, so inside field() it stretches to the width of its label above it —
+/// Encrypt drew a long pill and LVM a short one.
+fn toggle_switch() -> gtk::Switch {
+    let s = gtk::Switch::new();
+    s.set_halign(gtk::Align::Start);
+    s.set_size_request(46, 24);
+    s
+}
+
 fn string_dropdown(items: &[String], search: bool) -> gtk::DropDown {
     let refs: Vec<&str> = items.iter().map(|s| s.as_str()).collect();
     let dd = gtk::DropDown::from_strings(&refs);
@@ -1148,8 +1158,8 @@ fn build(app: &gtk::Application, opts: &Options) {
     preview.set_content_height(44);
     preview.set_hexpand(true);
     // Encryption and LVM: only for a fresh disk, where the whole layout is being rebuilt.
-    let encrypt = gtk::Switch::new();
-    let lvm = gtk::Switch::new();
+    let encrypt = toggle_switch();
+    let lvm = toggle_switch();
     let crypt_pass = gtk::PasswordEntry::new();
     crypt_pass.set_show_peek_icon(true);
     crypt_pass.set_property("placeholder-text", "At least 8 characters");
@@ -1204,7 +1214,7 @@ fn build(app: &gtk::Application, opts: &Options) {
     strength.add_offset_value("high", 3.0);
     strength.add_offset_value("full", 4.0);
     let strength_label = label("", "ti-muted");
-    let autologin = gtk::Switch::new();
+    let autologin = toggle_switch();
     autologin.set_valign(gtk::Align::Center);
     let you = vbox(14);
     you.append(&page_header("YOU", "Create your account. You'll use the password to sign in and for admin tasks (sudo)."));
