@@ -61,6 +61,13 @@ both apt-daily timers to agree after each click. The switch's position belongs
 to the 1280x800 console layout; `TOMOS_TEST_SWITCH_X` and
 `TOMOS_TEST_SWITCH_Y` move it.
 
+`20-customize.sh` keeps the compile trees it cannot cheaply rebuild in
+`work/cache/build/`: quickshell's CMake build dir, m3shapes', the caelestia
+plugin's, and the two Rust target dirs plus the word editor's toolchain. Each is
+keyed by a content hash of its sources, the flags it is built with and the
+compiler versions, so an edited source discards the cache instead of reusing
+objects from a different tree; `./build/clean.sh --all` removes it.
+
 Every ISO gets `out/<iso>.build` next to it, written from the finished image:
 git revision, whether the tree was dirty, and the checksums of the ISO, its
 squashfs and the installer inside it. The test harnesses refuse an ISO whose

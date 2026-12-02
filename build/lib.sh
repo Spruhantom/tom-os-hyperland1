@@ -87,4 +87,67 @@ require_iso_matches_build() {
 	say "ISO matches the build record (installer ${want_inst:0:12}, git $(sed -n 's/^git=//p' "$stamp"))"
 }
 
+# --- build caches ------------------------------------------------------------
+# Most of a rebuild is compiling sources that did not change: quickshell alone
+# is 1331 ninja steps, the caelestia plugin 223, plus two Rust programs and a
+# toolchain download. The compile trees live in work/cache/build and are copied
+# into the chroot before the build and back afterwards, so a rebuild whose
+# sources are untouched relinks and installs instead of compiling.
+#
+# Each cache is keyed by a content hash of the source tree, the flags the build
+# passes and the toolchain version that will compile it. A key mismatch throws
+# the cache away rather than reusing objects built from a different tree; the
+# failure mode of a stale build cache is shipping the previous QML, which is
+# exactly what the patch checks exist to prevent.
+BUILD_CACHE="$CACHE/build"
+
+# tree_hash DIR [EXTRA...] — hash of every file under DIR plus any key parts.
+# VCS metadata and build output are excluded so the hash is of the sources.
+tree_hash() {
+	local dir="$1"
+	shift
+	{
+		(
+			cd "$dir" || exit 1
+			find . \( -name .git -o -name build -o -name target -o -name node_modules \) -prune -o \
+				-type f -print | LC_ALL=C sort | xargs -r sha256sum
+		)
+		printf '%s\n' "$@"
+	} | sha256sum | cut -d' ' -f1
+}
+
+# cache_restore NAME KEY DEST — copy a cached tree into DEST if KEY still matches.
+cache_restore() {
+	local name="$1" key="$2" dest="$3"
+	local dir="$BUILD_CACHE/$name" stamp="$BUILD_CACHE/$name.key"
+	[ -f "$stamp" ] || return 1
+	if [ "$(cat "$stamp")" != "$key" ]; then
+		warn "build cache: $name changed sources since it was cached; discarding it"
+		rm -rf "$dir" "$stamp"
+		return 1
+	fi
+	[ -d "$dir" ] || return 1
+	say "build cache: reusing $name ($(du -sh "$dir" 2>/dev/null | cut -f1))"
+	mkdir -p "$dest"
+	cp -a "$dir/." "$dest/" || { warn "build cache: could not restore $name"; return 1; }
+}
+
+# cache_store NAME KEY SRC — keep SRC under NAME, replacing any older copy.
+cache_store() {
+	local name="$1" key="$2" src="$3"
+	local dir="$BUILD_CACHE/$name"
+	[ -d "$src" ] || return 0
+	mkdir -p "$BUILD_CACHE"
+	rm -rf "$dir.tmp"
+	if ! cp -a "$src" "$dir.tmp"; then
+		warn "build cache: could not save $name"
+		rm -rf "$dir.tmp"
+		return 0
+	fi
+	rm -rf "$dir"
+	mv "$dir.tmp" "$dir"
+	printf '%s\n' "$key" >"$BUILD_CACHE/$name.key"
+	say "build cache: saved $name ($(du -sh "$dir" 2>/dev/null | cut -f1))"
+}
+
 trap 'mounts_down || true' EXIT

@@ -462,10 +462,16 @@ if ! in_rootfs "DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-r
 fi
 rm -rf "$ROOTFS/tmp/ti-src"
 cp -a "$HERE/vendor/tomos-installer2" "$ROOTFS/tmp/ti-src"
+# cargo decides what to rebuild by timestamps and the tree is copied with them
+# intact, so a restored target dir whose sources did not change only relinks.
+TI_KEY="$(tree_hash "$HERE/vendor/tomos-installer2" \
+	"rustc=$(in_rootfs "rustc --version | cut -d' ' -f2" || echo unknown)")"
+cache_restore tomos-installer "$TI_KEY" "$ROOTFS/tmp/ti-src/target" || true
 if ! in_rootfs "cd /tmp/ti-src && CARGO_HOME=/root/.cargo sh packaging/build-deb.sh"; then
 	echo "tomos: installer build failed" >&2
 	exit 1
 fi
+cache_store tomos-installer "$TI_KEY" "$ROOTFS/tmp/ti-src/target"
 if ! in_rootfs "dpkg -i /tmp/ti-src/target/deb/tomos-installer_*_amd64.deb"; then
 	echo "tomos: could not install the tomos installer package" >&2
 	exit 1
@@ -591,14 +597,25 @@ if ! in_rootfs "DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-r
 	echo "tomos: could not install the word editor build dependencies" >&2
 	exit 1
 fi
-if ! in_rootfs "curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.95.0 --no-modify-path"; then
-	echo "tomos: could not install the Rust toolchain for the word editor" >&2
-	exit 1
+# The toolchain, the crate registry and the target dir are the expensive parts:
+# keep them, and skip the rustup download when the restored toolchain is intact.
+WC_KEY="$(tree_hash "$HERE/vendor/tomos-worddocedit" "rustup=1.95.0")"
+cache_restore worddocedit-cargo "$WC_KEY" "$ROOTFS/root/.cargo" || true
+cache_restore worddocedit-rustup "$WC_KEY" "$ROOTFS/root/.rustup" || true
+cache_restore worddocedit-target "$WC_KEY" "$ROOTFS/tmp/wc-src/target" || true
+if [ ! -x "$ROOTFS/root/.cargo/bin/rustup" ]; then
+	if ! in_rootfs "curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.95.0 --no-modify-path"; then
+		echo "tomos: could not install the Rust toolchain for the word editor" >&2
+		exit 1
+	fi
 fi
 if ! in_rootfs "cd /tmp/wc-src && . /root/.cargo/env && cargo build --release --locked -p wordcraft && sh packaging/linux/tomos-deb.sh"; then
 	echo "tomos: word editor build failed" >&2
 	exit 1
 fi
+cache_store worddocedit-cargo "$WC_KEY" "$ROOTFS/root/.cargo"
+cache_store worddocedit-rustup "$WC_KEY" "$ROOTFS/root/.rustup"
+cache_store worddocedit-target "$WC_KEY" "$ROOTFS/tmp/wc-src/target"
 if ! in_rootfs "dpkg -i /tmp/wc-src/target/deb/tomos-worddocedit_*_amd64.deb"; then
 	echo "tomos: could not install the word editor package" >&2
 	exit 1
@@ -735,17 +752,33 @@ else
 fi
 rm -f "$ROOTFS/tmp/caelestia-nexus.patch"
 
+# quickshell is the bulk of a build (1331 ninja steps), so its build tree is
+# cached; the key covers the sources, the flags below and the toolchain that
+# compiles them, since the objects embed all three.
+QT_VER="$(in_rootfs "dpkg-query -W -f='\${Version}' qt6-base-dev" || echo unknown)"
+GCC_VER="$(in_rootfs "g++ -dumpversion" || echo unknown)"
+QS_KEY="$(tree_hash "$HERE/vendor/quickshell" \
+	"flags=Release,-DUSE_JEMALLOC=ON,-DCRASH_HANDLER=OFF,-DINSTALL_QMLDIR=$QMLDIR_MA" \
+	"qt=$QT_VER" "gcc=$GCC_VER")"
+QS_BUILD_DIR="$ROOTFS/tmp/qs-src/build"
+# cmake writes absolute paths into its cache; the tree is restored to the same
+# /tmp/qs-src/build it was built in, so the cache stays valid.
+cache_restore quickshell "$QS_KEY" "$QS_BUILD_DIR" || true
 say "building quickshell"
 if ! in_rootfs "cd /tmp/qs-src && cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DDISTRIBUTOR=tomos -DCRASH_HANDLER=OFF -DUSE_JEMALLOC=ON -DINSTALL_QMLDIR=$QMLDIR_MA && cmake --build build -j4 && cmake --install build --prefix /usr"; then
 	echo "tomos: quickshell build failed" >&2
 	exit 1
 fi
+cache_store quickshell "$QS_KEY" "$QS_BUILD_DIR"
 
+M3_KEY="$(tree_hash "$HERE/vendor/m3shapes" "flags=Release,-DINSTALL_QMLDIR=$QMLDIR_MA" "qt=$QT_VER" "gcc=$GCC_VER")"
+cache_restore m3shapes "$M3_KEY" "$ROOTFS/tmp/m3-src/build" || true
 say "building m3shapes"
 if ! in_rootfs "cd /tmp/m3-src && cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DINSTALL_QMLDIR=$QMLDIR_MA && cmake --build build -j4 && cmake --install build"; then
 	echo "tomos: m3shapes build failed" >&2
 	exit 1
 fi
+cache_store m3shapes "$M3_KEY" "$ROOTFS/tmp/m3-src/build"
 
 # cava ships its visualiser core as cavacore.c; only that is needed, and the
 # shell finds it through pkg-config
@@ -760,11 +793,22 @@ fi
 CS_REV="$(git -C "$HERE/vendor/caelestia-shell" rev-parse --short HEAD 2>/dev/null || echo unknown)"
 CS_VER="$(git -C "$HERE/vendor/caelestia-shell" describe --tags --always 2>/dev/null || echo 0.1.0)"
 CS_VER="${CS_VER#v}"
+# The shell links the quickshell libraries it installed just above, so its key
+# carries the quickshell key: a rebuilt quickshell invalidates this cache rather
+# than leaving objects linked against the previous one.
+CS_PATCH_KEY="$(cat "$HERE"/build/patches/caelestia-topbar.patch \
+	"$HERE"/build/patches/caelestia-icon-size.patch \
+	"$HERE"/build/patches/caelestia-status-icons-spacing.patch \
+	"$HERE"/build/patches/caelestia-nexus.patch | sha256sum | cut -d' ' -f1)"
+CS_KEY="$(tree_hash "$HERE/vendor/caelestia-shell" \
+	"patches=$CS_PATCH_KEY" "version=$CS_VER-$CS_REV" "quickshell=$QS_KEY")"
+cache_restore caelestia "$CS_KEY" "$ROOTFS/tmp/cs-src/build" || true
 say "building the caelestia shell $CS_VER"
 if ! in_rootfs "cd /tmp/cs-src && cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DVERSION=$CS_VER -DGIT_REVISION=$CS_REV -DDISTRIBUTOR=tomos -DINSTALL_LIBDIR=/usr/lib/caelestia -DINSTALL_QMLDIR=$QMLDIR_MA -DINSTALL_QSCONFDIR=/etc/xdg/quickshell/caelestia && cmake --build build -j4 && cmake --install build --prefix /usr"; then
 	echo "tomos: caelestia shell build failed" >&2
 	exit 1
 fi
+cache_store caelestia "$CS_KEY" "$ROOTFS/tmp/cs-src/build"
 
 # the shell draws its icons from Material Symbols Rounded and its clock from
 # Rubik; neither is packaged in 26.04, so both are vendored and installed here
