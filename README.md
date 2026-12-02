@@ -34,6 +34,8 @@ No root, no system installs, no host changes:
 ./build/45-secureboot-guard-test.sh  # under enforced Secure Boot, a manual encrypted
                                      # plan must be refused before the first step
 ./build/46-installer-tests.sh  # 42, 44 and 45 in one run, under enforced Secure Boot
+./build/47-auto-update-click-test.sh  # click the Updates page's automatic-updates
+                                      # switch on and off with a USB tablet pointer
 ./build/check-installer-tests.sh  # 46's skip, pass and fail paths, with stub tests
 ./build/check-iso-record.sh  # the ISO record guard: match, edited ISO, stale installer
                                   # (no VM, well under a second)
@@ -50,6 +52,14 @@ the rootfs was built without the `ovmf` package. `46-installer-tests.sh` runs
 42 and 44 and then 45 in that same firmware by default, keeps a log per test in
 `work/installer-tests/`, and reports every failure rather than stopping at the
 first; `TOMOS_TEST_FIRMWARE=bios` runs 42 and 44 on plain firmware and skips 45.
+
+`47-auto-update-click-test.sh` gives the VM a USB tablet and drives the pointer
+with QMP absolute axis events, so the automatic-updates switch is clicked the
+way a mouse clicks it: it moves the pointer, asserts the compositor put it on
+the switch, clicks it on and off, and requires the helper, `20auto-upgrades` and
+both apt-daily timers to agree after each click. The switch's position belongs
+to the 1280x800 console layout; `TOMOS_TEST_SWITCH_X` and
+`TOMOS_TEST_SWITCH_Y` move it.
 
 Every ISO gets `out/<iso>.build` next to it, written from the finished image:
 git revision, whether the tree was dirty, and the checksums of the ISO, its
