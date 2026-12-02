@@ -539,7 +539,7 @@ diff -ruN a/modules/nexus/pages/UpdatesPage.qml b/modules/nexus/pages/UpdatesPag
 +
 +                    StyledText {
 +                        Layout.fillWidth: true
-+                        text: root.hasUpdates ? Tr.tr("%1 packages can be upgraded").arg(root.packageList.length) : Tr.tr("System packages from the configured apt repositories")
++                        text: root.hasUpdates ? Tr.tr("%1 packages to upgrade").arg(root.packageList.length) : Tr.tr("System packages from apt")
 +                        color: Colours.palette.m3outline
 +                        font: Tokens.font.label.small
 +                        elide: Text.ElideRight
@@ -557,7 +557,7 @@ diff -ruN a/modules/nexus/pages/UpdatesPage.qml b/modules/nexus/pages/UpdatesPag
 +            first: true
 +            icon: "sync"
 +            text: Tr.tr("Refresh package lists")
-+            subtext: Tr.tr("Download the latest package index (needs sudo)")
++            subtext: Tr.tr("Download the latest index")
 +            disabled: root.busy
 +            onClicked: root.refreshLists()
 +        }
@@ -565,7 +565,7 @@ diff -ruN a/modules/nexus/pages/UpdatesPage.qml b/modules/nexus/pages/UpdatesPag
 +        RowButton {
 +            icon: "system_update"
 +            text: Tr.tr("Check for updates")
-+            subtext: Tr.tr("Compare installed packages with the available versions")
++            subtext: Tr.tr("Compare installed versions")
 +            disabled: root.busy
 +            onClicked: root.check()
 +        }
@@ -574,7 +574,7 @@ diff -ruN a/modules/nexus/pages/UpdatesPage.qml b/modules/nexus/pages/UpdatesPag
 +            last: true
 +            icon: "download"
 +            text: Tr.tr("Install all updates")
-+            subtext: root.hasUpdates ? Tr.tr("Run apt-get upgrade for %1 packages").arg(root.packageList.length) : Tr.tr("Nothing to install")
++            subtext: root.hasUpdates ? Tr.tr("Upgrade %1 packages").arg(root.packageList.length) : Tr.tr("Nothing to install")
 +            disabled: root.busy || !root.hasUpdates
 +            onClicked: root.upgradeAll()
 +        }
@@ -587,14 +587,14 @@ diff -ruN a/modules/nexus/pages/UpdatesPage.qml b/modules/nexus/pages/UpdatesPag
 +        ToggleRow {
 +            first: true
 +            last: true
-+            text: Tr.tr("Install updates automatically")
++            text: Tr.tr("Unattended upgrades")
 +            subtext: root.autoError
 +                ? root.autoError
 +                : root.autoState === "on"
-+                    ? Tr.tr("unattended-upgrades runs from the daily apt timers")
++                    ? Tr.tr("Runs on apt-daily timers")
 +                    : root.autoState === "off"
-+                        ? Tr.tr("Off: updates are only installed from this page")
-+                        : Tr.tr("Reading the current setting…")
++                        ? Tr.tr("Off: install from this page")
++                        : Tr.tr("Reading the setting…")
 +            checked: root.autoState === "on"
 +            enabled: !root.autoBusy
 +            onToggled: {
