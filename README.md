@@ -35,6 +35,7 @@ No root, no system installs, no host changes:
                                      # plan must be refused before the first step
 ./build/46-installer-tests.sh  # 42, 44 and 45 in one run, under enforced Secure Boot
 ./build/check-installer-tests.sh  # 46's skip, pass and fail paths, with stub tests
+./build/check-iso-record.sh  # the ISO record guard: match, edited ISO, stale installer
                                   # (no VM, well under a second)
 ./build/43-run-window.sh      # boot the ISO in a QEMU window on your desktop
 ./build/clean.sh             # delete rebuildable test images (25-30 GB)
@@ -49,6 +50,15 @@ the rootfs was built without the `ovmf` package. `46-installer-tests.sh` runs
 42 and 44 and then 45 in that same firmware by default, keeps a log per test in
 `work/installer-tests/`, and reports every failure rather than stopping at the
 first; `TOMOS_TEST_FIRMWARE=bios` runs 42 and 44 on plain firmware and skips 45.
+
+Every ISO gets `out/<iso>.build` next to it, written from the finished image:
+git revision, whether the tree was dirty, and the checksums of the ISO, its
+squashfs and the installer inside it. The test harnesses refuse an ISO whose
+record is missing, whose file no longer matches it, or whose installer differs
+from `work/rootfs` — an image built before the last installer change fails at
+the start of the run instead of being tested silently. If `work/rootfs` has been
+cleaned away they warn that only the ISO hash could be checked and carry on; a
+rootfs that exists but has no `usr/bin/tomos-installer` is refused.
 
 `build.sh` re-executes itself inside a user namespace when it is not root,
 builds its own toolchain in `.tools/`, the rootfs in `work/rootfs`, and masters

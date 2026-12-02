@@ -54,4 +54,37 @@ in_rootfs() {
 		/bin/bash -c "$*"
 }
 
+# Refuse an ISO that is not the build in this tree, before a harness boots it.
+# 30-iso.sh reads the finished ISO back and writes out/<iso>.build from it; this
+# compares that record with the file and with the installer in work/rootfs, so a
+# stale image is caught instead of being tested silently.
+require_iso_matches_build() {
+	local iso="$1" stamp="$1.build" want_inst have_inst
+	[ -f "$iso" ] || { echo "no ISO at $iso" >&2; return 1; }
+	[ -f "$stamp" ] || { echo "no build record for $iso: rebuild it with ./build/build.sh iso" >&2; return 1; }
+	if [ "$(sha256sum "$iso" | cut -d' ' -f1)" != "$(sed -n 's/^iso_sha256=//p' "$stamp")" ]; then
+		echo "$iso does not match its build record: edited or replaced since it was built" >&2
+		return 1
+	fi
+	want_inst="$(sed -n 's/^installer_sha256=//p' "$stamp")"
+	# The record alone cannot prove the installer is the one this tree builds, so
+	# the rootfs has to answer for it. Say which half is missing rather than
+	# quietly checking only the ISO hash: no staged rootfs at all means the
+	# installer is unverifiable but the image can still be booted, while a rootfs
+	# without the binary is a half-staged tree that must not be tested against.
+	if [ ! -d "$ROOTFS" ]; then
+		warn "no staged rootfs at $ROOTFS: checked the ISO hash only, not the installer inside it"
+	elif [ ! -f "$ROOTFS/usr/bin/tomos-installer" ]; then
+		echo "$ROOTFS has no usr/bin/tomos-installer, so the installer in the ISO cannot be compared with this tree: restage it with ./build/build.sh rootfs" >&2
+		return 1
+	else
+		have_inst="$(sha256sum "$ROOTFS/usr/bin/tomos-installer" | cut -d' ' -f1)"
+		if [ "$want_inst" != "$have_inst" ]; then
+			echo "the ISO carries an older tomos-installer than work/rootfs: rebuild with ./build/build.sh iso" >&2
+			return 1
+		fi
+	fi
+	say "ISO matches the build record (installer ${want_inst:0:12}, git $(sed -n 's/^git=//p' "$stamp"))"
+}
+
 trap 'mounts_down || true' EXIT

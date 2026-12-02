@@ -17,7 +17,7 @@ set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 ISO="$OUT/$DISTRO-$VERSION-$CODENAME-$ARCH.iso"
-[ -f "$ISO" ] || { echo "no ISO at $ISO" >&2; exit 1; }
+require_iso_matches_build "$ISO" || exit 1
 
 # The image's ovmf package ships the pair with Microsoft's keys, so the firmware
 # enforces Secure Boot like a laptop: only a Microsoft-signed first stage starts.

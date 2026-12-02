@@ -194,7 +194,33 @@ if [ -f "$GRUBLIB/i386-pc/boot_hybrid.img" ]; then
 fi
 xorriso "${ISO_ARGS[@]}" "$ISO_TREE"
 
+# Hash the finished image once: the .sha256 file, the read-back check and the
+# build record below all report this number, and a 1.2 GB pass is not free.
 say "checksum"
-(cd "$OUT" && sha256sum "$ISO_NAME" >"$ISO_NAME.sha256")
+ISO_SHA="$(sha256sum "$OUT/$ISO_NAME" | cut -d' ' -f1)"
+printf '%s  %s\n' "$ISO_SHA" "$ISO_NAME" >"$OUT/$ISO_NAME.sha256"
+
+# Read the squashfs back out of the finished ISO: that is the file the harnesses
+# will actually boot, so it — not the one on the build tree — is what decides
+# whether the image is current. The record beside the ISO is what
+# require_iso_matches_build() checks in the test harnesses.
+say "reading the ISO back"
+ISO_SQ="$WORK/iso-check.squashfs"
+rm -f "$ISO_SQ"
+xorriso -osirrox on -indev "$OUT/$ISO_NAME" -extract live/filesystem.squashfs "$ISO_SQ" >/dev/null 2>&1 \
+	|| { echo "tomos: cannot read live/filesystem.squashfs back out of the ISO" >&2; exit 1; }
+SQ_SHA="$(sha256sum "$SQ" | cut -d' ' -f1)"
+ISO_SQ_SHA="$(sha256sum "$ISO_SQ" | cut -d' ' -f1)"
+rm -f "$ISO_SQ"
+[ "$SQ_SHA" = "$ISO_SQ_SHA" ] \
+	|| { echo "tomos: the ISO holds a different squashfs ($ISO_SQ_SHA) than the one built ($SQ_SHA)" >&2; exit 1; }
+{
+	printf 'iso_sha256=%s\n' "$ISO_SHA"
+	printf 'installer_sha256=%s\n' "$(sha256sum "$ROOTFS/usr/bin/tomos-installer" | cut -d' ' -f1)"
+	printf 'squashfs_sha256=%s\n' "$SQ_SHA"
+	printf 'git=%s\n' "$(git -C "$HERE" rev-parse --short HEAD 2>/dev/null || echo unknown)"
+	printf 'dirty=%s\n' "$([ -n "$(git -C "$HERE" status --porcelain 2>/dev/null)" ] && echo 1 || echo 0)"
+	printf 'built=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+} >"$OUT/$ISO_NAME.build"
 
 say "built $OUT/$ISO_NAME ($(du -h "$OUT/$ISO_NAME" | cut -f1))"

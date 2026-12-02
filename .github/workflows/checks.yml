@@ -38,6 +38,11 @@ jobs:
       - name: 46-installer-tests.sh behaves (skip, pass, fail)
         run: ./build/check-installer-tests.sh
 
+      # The harnesses refuse a stale ISO through require_iso_matches_build();
+      # this is the same answer on fake files, without building 1.2 GB.
+      - name: require_iso_matches_build accepts a match, refuses a mismatch
+        run: ./build/check-iso-record.sh
+
       # The customize stage ships build/patches, not the vendored tree, so a
       # hand edit with no matching hunk has to fail here.
       - name: Patches reproduce vendor/caelestia-shell

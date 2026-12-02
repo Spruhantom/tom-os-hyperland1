@@ -14,7 +14,7 @@ set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 ISO="$OUT/$DISTRO-$VERSION-$CODENAME-$ARCH.iso"
-[ -f "$ISO" ] || { echo "no ISO at $ISO" >&2; exit 1; }
+require_iso_matches_build "$ISO" || exit 1
 
 DIR="$WORK/installer-test"
 rm -rf "$DIR"
