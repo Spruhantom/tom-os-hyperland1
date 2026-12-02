@@ -1,0 +1,10 @@
+# Sources under vendor/ that this repository does not carry, pinned to the
+# commits the images are built from. install.sh fetches any that are missing;
+# build/check-install.sh checks that each commit still resolves upstream.
+# caelestia-shell's commit is the base build/patches applies to, not a patched
+# working tree, because 20-customize.sh copies the tree and patches it.
+caelestia-shell https://github.com/caelestia-dots/shell.git d999d4878ee4cec134168e60d913714566a8cfa6
+quickshell https://github.com/quickshell-mirror/quickshell.git 9b0f339b19057f4731bf3b48293307d7ef241671
+m3shapes https://github.com/soramanew/m3shapes 32ad9ce328bb77ed349b40a3be10ee9ea610b8ab
+cava https://github.com/karlstav/cava bbfbd0566bd3ced82b3d2a195d9c343b31b8b419
+caelestia-cli https://github.com/caelestia-dots/cli 6b84ee5090ec50f36aa1a53990d57ab0013925a0

@@ -54,6 +54,8 @@ No root, no system installs, no host changes:
 ./build/check-installer-tests.sh  # 46's skip, pass and fail paths, with stub tests
 ./build/check-iso-record.sh  # the ISO record guard: match, edited ISO, stale installer
                                   # (no VM, well under a second)
+./build/check-install.sh     # install.sh parses and its pinned vendor commits still
+                                  # resolve upstream (no VM, no checkout)
 ./build/43-run-window.sh      # boot the ISO in a QEMU window on your desktop
 ./build/clean.sh             # delete rebuildable test images (25-30 GB)
                              # --all also drops rootfs, squashfs and downloads

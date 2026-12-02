@@ -43,6 +43,12 @@ jobs:
       - name: require_iso_matches_build accepts a match, refuses a mismatch
         run: ./build/check-iso-record.sh
 
+      # The README's one-line build fetches five upstream commits; a force-push
+      # or a deleted repository would break it for every new user. Syntax and
+      # the pins only: no trees in vendor/, no build.
+      - name: install.sh parses and its vendor pins resolve
+        run: ./build/check-install.sh
+
       # The customize stage ships build/patches, not the vendored tree, so a
       # hand edit with no matching hunk has to fail here.
       - name: Patches reproduce vendor/caelestia-shell

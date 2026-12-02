@@ -33,19 +33,14 @@ if [ "${#missing[@]}" -gt 0 ]; then
 fi
 
 # --- vendored sources --------------------------------------------------------
-# Pinned to the commits the trees in a working checkout were built from.
-# caelestia-shell's pin is the commit build/patches applies to, not the patched
-# working tree, because 20-customize.sh copies the tree and applies the patches.
-VENDOR_SOURCES=(
-	"caelestia-shell|https://github.com/caelestia-dots/shell.git|d999d4878ee4cec134168e60d913714566a8cfa6"
-	"quickshell|https://github.com/quickshell-mirror/quickshell.git|9b0f339b19057f4731bf3b48293307d7ef241671"
-	"m3shapes|https://github.com/soramanew/m3shapes|32ad9ce328bb77ed349b40a3be10ee9ea610b8ab"
-	"cava|https://github.com/karlstav/cava|bbfbd0566bd3ced82b3d2a195d9c343b31b8b419"
-	"caelestia-cli|https://github.com/caelestia-dots/cli|6b84ee5090ec50f36aa1a53990d57ab0013925a0"
-)
+# build/vendor.revs pins the trees the repository does not carry; caelestia-shell's
+# pin is the commit build/patches applies to, not the patched working tree,
+# because 20-customize.sh copies the tree and applies the patches.
+VENDOR_REVS="$HERE/build/vendor.revs"
+[ -f "$VENDOR_REVS" ] || die "no $VENDOR_REVS in this checkout"
 
-for entry in "${VENDOR_SOURCES[@]}"; do
-	IFS='|' read -r name url rev <<<"$entry"
+while read -r name url rev; do
+	case "$name" in ''|\#*) continue ;; esac
 	dir="$HERE/vendor/$name"
 	if [ -n "$(ls -A "$dir" 2>/dev/null)" ]; then
 		continue
@@ -60,7 +55,7 @@ for entry in "${VENDOR_SOURCES[@]}"; do
 		die "could not fetch $url at $rev (network down, or the commit is gone)"
 	fi
 	git -C "$dir" checkout -q --detach FETCH_HEAD
-done
+done <"$VENDOR_REVS"
 
 say "building out/tomos-1.0-neon-amd64.iso (a cold build takes a while)"
 exec bash "$HERE/build/build.sh" "$@"
