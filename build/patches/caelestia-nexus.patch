@@ -1080,7 +1080,7 @@ diff -ruN a/shell.qml b/shell.qml
 
 diff -ruN a/modules/nexus/PageRegistry.qml b/modules/nexus/PageRegistry.qml
 --- a/modules/nexus/PageRegistry.qml	1970-01-01 01:00:00.000000000 +0100
-+++ b/modules/nexus/PageRegistry.qml	2026-12-02 12:30:00.000000000 +0000
++++ b/modules/nexus/PageRegistry.qml	2026-12-02 13:00:00.000000000 +0000
 @@ -9,9 +9,9 @@
      readonly property list<var> pages: [
          // Appearance
@@ -1118,7 +1118,14 @@ diff -ruN a/modules/nexus/PageRegistry.qml b/modules/nexus/PageRegistry.qml
              category: "connectivity"
          },
  
-@@ -53,7 +53,7 @@
+@@ -47,13 +47,13 @@
+         {
+             label: Tr.tr("Updates"),
+             icon: "update",
+-            description: Tr.tr("System updates"),
++            description: Tr.tr("apt packages"),
+             category: "system"
+         },
          {
              label: Tr.tr("Plugins"),
              icon: "extension",
