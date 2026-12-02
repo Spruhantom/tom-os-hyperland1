@@ -10,6 +10,21 @@ tomos 1.0 (neon)  ·  hyprland  ·  live + installer  ·  amd64  ·  1.2 GB
 
 Artifact: `out/tomos-1.0-neon-amd64.iso` (+ `.sha256`).
 
+## Build from source
+
+On an Ubuntu/Debian host (`sudo apt install git curl python3 zstd patch perl
+librsvg2-bin util-linux`), one line:
+
+```sh
+git clone https://github.com/Spruhantom/tom-os-hyperland1 && ./tom-os-hyperland1/install.sh
+```
+
+`install.sh` checks those host tools, fetches the vendored shell and app sources
+at their pinned commits (`vendor/` is too big to live in the repository), and
+builds `out/tomos-1.0-neon-amd64.iso`. It needs no root and installs nothing
+system-wide; re-running reuses the checkouts and build caches. The stages,
+tests and switches are under [Build](#build).
+
 ## Why the base is Ubuntu 26.04
 
 Debian ships no Hyprland package (blocked on wlroots versioning), so tomos is
