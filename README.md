@@ -153,9 +153,11 @@ every `apt` run that changes packages. `tomos-snapshot` creates them, keeps the
 last ten — dropping the oldest, never the one you are running from, since
 another goes in its place — and rewrites `/boot/grub/custom.cfg`, which
 `update-grub` sources — so the menu gets a **tomos snapshots** submenu whose
-entries boot a snapshot with the kernel it was taken with. Nothing changes
-packages by itself (there is no `unattended-upgrades`), so the hook only fires
-for package changes you or a tool you install make:
+entries boot a snapshot with the kernel it was taken with. `unattended-upgrades`
+is installed, but an image ships with automatic updates **off**, so the hook only
+fires for package changes you or a tool you install make — unless you turn the
+switch on, in which case the nightly run snapshots first like any other `apt`
+run:
 
 ```sh
 tomos-snapshot create before-experiment   # snapshot / now
@@ -176,9 +178,26 @@ copy work out, or to re-run the upgrade without the package that broke it.
 * **Google Chrome** — the default browser for the live account and new users;
   installed from Google's `.deb`, with `mimeapps.list` pointing http/https/html
   at `google-chrome.desktop`.
+* **tailscale** — the CLI and `tailscaled` from Tailscale's own repository (the
+  image adds it with its signing key under `/usr/share/keyrings`), enabled at
+  boot but not signed in; `tailscale up` joins the machine to a tailnet.
+* **caelestia plugins** — `tailscale` and `apt` status pills in the shell, from
+  `config/caelestia/plugins` in the skeleton. They are layer-shell windows
+  rather than bar entries, because the bar's entries are a fixed list; the
+  enabled state ships in `~/.local/state/caelestia/plugins.json`.
+  `tomos-shell --no-plugins` starts the shell with every plugin off.
+* **automatic updates** — the Updates page in Nexus has an *Install updates
+  automatically* switch. It calls `/usr/local/bin/tomos-auto-updates` through the
+  passwordless sudo rule the image already has; that helper writes
+  `/etc/apt/apt.conf.d/20auto-upgrades` and enables or disables the
+  `apt-daily`/`apt-daily-upgrade` timers, and `unattended-upgrades` does the work.
+  Images ship it off — nothing installs packages at boot until you turn it on.
 * **virt-manager** — KVM/QEMU with libvirt enabled at boot and its `default`
   NAT network marked autostart, so a guest can be created straight away. Users
-  join the `kvm` and `libvirt` groups.
+  join the `kvm` and `libvirt` groups. The image also carries
+  `qemu-guest-agent`, enabled only when the host attaches the guest-agent port,
+  so the build's own VMs can ask the live session questions without a console
+  login.
 * **fastfetch** — every plain shell prints the tomos ASCII wordmark from
   `/usr/share/tomos/fastfetch-tomos.txt` with the neon modules from
   `/etc/fastfetch/config.jsonc`.

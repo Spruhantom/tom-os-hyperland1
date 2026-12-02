@@ -1,5 +1,6 @@
---- a/modules/nexus/PageCompRegistry.qml
-+++ b/modules/nexus/PageCompRegistry.qml
+diff -ruN a/modules/nexus/PageCompRegistry.qml b/modules/nexus/PageCompRegistry.qml
+--- a/modules/nexus/PageCompRegistry.qml	2026-09-18 14:09:35.000000000 +0100
++++ b/modules/nexus/PageCompRegistry.qml	2026-12-02 02:31:23.511078885 +0000
 @@ -95,10 +95,20 @@
  
          // System
@@ -23,8 +24,9 @@
          },
  
          // Shell
---- a/modules/nexus/pages/AboutPage.qml
-+++ b/modules/nexus/pages/AboutPage.qml
+diff -ruN a/modules/nexus/pages/AboutPage.qml b/modules/nexus/pages/AboutPage.qml
+--- a/modules/nexus/pages/AboutPage.qml	2026-09-18 14:09:35.000000000 +0100
++++ b/modules/nexus/pages/AboutPage.qml	2026-12-02 02:31:23.511191937 +0000
 @@ -12,8 +12,7 @@
  PageBase {
      id: root
@@ -35,8 +37,9 @@
  
      property string quickshellVersion
      property string cliVersion
---- a/modules/nexus/pages/LanguageAndRegion.qml
-+++ b/modules/nexus/pages/LanguageAndRegion.qml
+diff -ruN a/modules/nexus/pages/LanguageAndRegion.qml b/modules/nexus/pages/LanguageAndRegion.qml
+--- a/modules/nexus/pages/LanguageAndRegion.qml	2026-09-18 14:09:35.000000000 +0100
++++ b/modules/nexus/pages/LanguageAndRegion.qml	2026-12-02 02:31:23.511346582 +0000
 @@ -1,6 +1,7 @@
  import QtQuick
  import QtQuick.Layouts
@@ -212,8 +215,9 @@
                  }
              }
          }
---- a/modules/nexus/pages/panels/TaskbarPanel.qml
-+++ b/modules/nexus/pages/panels/TaskbarPanel.qml
+diff -ruN a/modules/nexus/pages/panels/TaskbarPanel.qml b/modules/nexus/pages/panels/TaskbarPanel.qml
+--- a/modules/nexus/pages/panels/TaskbarPanel.qml	2026-09-18 14:09:35.000000000 +0100
++++ b/modules/nexus/pages/panels/TaskbarPanel.qml	2026-12-02 02:31:23.511454626 +0000
 @@ -39,6 +39,16 @@
          }
  
@@ -231,8 +235,9 @@
              last: true
              label: Tr.tr("Drag threshold")
              subtext: Tr.tr("Pixels dragged before the bar reveals")
---- /dev/null
-+++ b/modules/nexus/pages/PluginsPage.qml
+diff -ruN a/modules/nexus/pages/PluginsPage.qml b/modules/nexus/pages/PluginsPage.qml
+--- a/modules/nexus/pages/PluginsPage.qml	1970-01-01 01:00:00.000000000 +0100
++++ b/modules/nexus/pages/PluginsPage.qml	2026-12-02 02:31:23.511549307 +0000
 @@ -0,0 +1,123 @@
 +pragma ComponentBehavior: Bound
 +
@@ -357,9 +362,10 @@
 +        }
 +    }
 +}
---- /dev/null
-+++ b/modules/nexus/pages/UpdatesPage.qml
-@@ -0,0 +1,346 @@
+diff -ruN a/modules/nexus/pages/UpdatesPage.qml b/modules/nexus/pages/UpdatesPage.qml
+--- a/modules/nexus/pages/UpdatesPage.qml	1970-01-01 01:00:00.000000000 +0100
++++ b/modules/nexus/pages/UpdatesPage.qml	2026-12-02 02:31:23.512854630 +0000
+@@ -0,0 +1,447 @@
 +pragma ComponentBehavior: Bound
 +
 +import QtQuick
@@ -388,6 +394,12 @@
 +
 +    readonly property bool busy: checking || upgrading || refreshing
 +    readonly property bool hasUpdates: packageList.length > 0
++
++    // Automatic updates: "on" when unattended-upgrades will run from the
++    // apt-daily timers, "off" when it will not, empty while it is being read.
++    property string autoState: ""
++    property bool autoBusy: false
++    property string autoError: ""
 +
 +    function parseUpgradable(text: string): var {
 +        const result = [];
@@ -441,6 +453,27 @@
 +        upgradeProc.running = true;
 +    }
 +
++    function readAutoState(): void {
++        if (autoBusy)
++            return;
++
++        autoStateProc.running = false;
++        autoStateProc.running = true;
++    }
++
++    // The helper writes /etc/apt/apt.conf.d/20auto-upgrades and flips the
++    // timers; it is the only writer, so the page only has to ask it and then
++    // believe what it reports. sudo is already passwordless for this user.
++    function setAutoUpdates(on: bool): void {
++        if (autoBusy)
++            return;
++
++        autoBusy = true;
++        autoError = "";
++        autoProc.command = ["sudo", "-n", "/usr/local/bin/tomos-auto-updates", on ? "on" : "off"];
++        autoProc.running = true;
++    }
++
 +    function appendLog(line: string): void {
 +        // Keep the tail only; a full upgrade log can be thousands of lines
 +        const lines = log ? log.split("\n") : [];
@@ -454,7 +487,10 @@
 +
 +    title: Tr.tr("Updates")
 +
-+    Component.onCompleted: check()
++    Component.onCompleted: {
++        check();
++        readAutoState();
++    }
 +
 +    ColumnLayout {
 +        anchors.horizontalCenter: parent.horizontalCenter
@@ -541,6 +577,32 @@
 +            subtext: root.hasUpdates ? Tr.tr("Run apt-get upgrade for %1 packages").arg(root.packageList.length) : Tr.tr("Nothing to install")
 +            disabled: root.busy || !root.hasUpdates
 +            onClicked: root.upgradeAll()
++        }
++
++        // Automatic updates
++        SectionHeader {
++            text: Tr.tr("Automatic updates")
++        }
++
++        ToggleRow {
++            first: true
++            last: true
++            text: Tr.tr("Install updates automatically")
++            subtext: root.autoError
++                ? root.autoError
++                : root.autoState === "on"
++                    ? Tr.tr("unattended-upgrades runs from the daily apt timers")
++                    : root.autoState === "off"
++                        ? Tr.tr("Off: updates are only installed from this page")
++                        : Tr.tr("Reading the current setting…")
++            checked: root.autoState === "on"
++            enabled: !root.autoBusy
++            onToggled: {
++                // Fires on user toggles only, but guard against the binding
++                // flipping `checked` after a state read as well.
++                if ((root.autoState === "on") !== checked)
++                    root.setAutoUpdates(checked);
++            }
 +        }
 +
 +        // Packages
@@ -704,10 +766,56 @@
 +                root.check();
 +            }
 +        }
++
++        Process {
++            id: autoStateProc
++
++            command: ["/usr/local/bin/tomos-auto-updates", "status"]
++            running: false
++
++            stdout: StdioCollector {
++                onStreamFinished: {
++                    const value = text.trim();
++                    root.autoState = value === "on" || value === "off" ? value : "";
++                }
++            }
++
++            onExited: code => {
++                if (code !== 0)
++                    root.autoState = "";
++            }
++        }
++
++        Process {
++            id: autoProc
++
++            command: []
++            running: false
++
++            stderr: StdioCollector {
++                onStreamFinished: {
++                    const message = text.trim();
++                    if (message)
++                        root.autoError = message.split("\n")[0];
++                }
++            }
++
++            onExited: code => {
++                root.autoBusy = false;
++
++                if (code !== 0) {
++                    root.autoError = root.autoError || Tr.tr("Could not change the automatic update setting");
++                    return;
++                }
++
++                root.readAutoState();
++            }
++        }
 +    }
 +}
---- /dev/null
-+++ b/modules/PluginHost.qml
+diff -ruN a/modules/PluginHost.qml b/modules/PluginHost.qml
+--- a/modules/PluginHost.qml	1970-01-01 01:00:00.000000000 +0100
++++ b/modules/PluginHost.qml	2026-12-02 02:31:23.511730174 +0000
 @@ -0,0 +1,74 @@
 +import QtQuick
 +import Quickshell
@@ -783,8 +891,9 @@
 +        target: Plugins
 +    }
 +}
---- /dev/null
-+++ b/services/Plugins.qml
+diff -ruN a/services/Plugins.qml b/services/Plugins.qml
+--- a/services/Plugins.qml	1970-01-01 01:00:00.000000000 +0100
++++ b/services/Plugins.qml	2026-12-02 02:31:23.511800542 +0000
 @@ -0,0 +1,171 @@
 +pragma Singleton
 +
@@ -957,8 +1066,9 @@
 +        defaultLogLevel: LoggingCategory.Info
 +    }
 +}
---- a/shell.qml
-+++ b/shell.qml
+diff -ruN a/shell.qml b/shell.qml
+--- a/shell.qml	2026-09-18 14:09:35.000000000 +0100
++++ b/shell.qml	2026-12-02 02:31:23.511857023 +0000
 @@ -26,6 +26,7 @@
  
      GSFLoader {}

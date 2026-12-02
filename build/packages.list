@@ -162,6 +162,9 @@ gnome-keyring
 # 20-customize.sh enables the daemon and marks the default network autostart.
 qemu-system-x86
 qemu-utils
+# answer the host's QEMU guest-agent socket, so the build's own VMs can ask the
+# live session questions (hyprctl, processes) without a console login
+qemu-guest-agent
 libvirt-daemon-system
 libvirt-clients
 virt-manager
@@ -175,6 +178,9 @@ blueman
 power-profiles-daemon
 lm-sensors
 ufw
+# Ubuntu's periodic upgrade machinery; the Updates page's toggle switches it
+# on and off through tomos-auto-updates, and the image ships it off.
+unattended-upgrades
 # zram0 as compressed swap at boot, via the systemd generator config installed
 # by 20-customize.sh; matters most on the 2 GB live medium.
 systemd-zram-generator

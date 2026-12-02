@@ -1,0 +1,6 @@
+{
+  "enabled": {
+    "tailscale": true,
+    "apt": true
+  }
+}

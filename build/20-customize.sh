@@ -109,6 +109,16 @@ mkdir -p "$SKEL/.local/state"
 # token config, so it stays editable from Settings > Taskbar > Bar size.
 install -Dm644 "$HERE/config/caelestia/tokens.json" "$SKEL/.config/caelestia/tokens.json"
 
+# Status pills shipped with the image. The shell's plugin host reads Main.qml
+# from ~/.config/caelestia/plugins/<name> and only loads what the state file
+# enables, so both the folders and that file have to be in the skeleton.
+say "installing caelestia plugins"
+rm -rf "$SKEL/.config/caelestia/plugins"
+mkdir -p "$SKEL/.config/caelestia/plugins" "$SKEL/.local/state/caelestia"
+cp -r "$HERE/config/caelestia/plugins/." "$SKEL/.config/caelestia/plugins/"
+install -Dm644 "$HERE/config/caelestia/plugins-state.json" \
+	"$SKEL/.local/state/caelestia/plugins.json"
+
 mkdir -p "$SKEL/.config/gtk-3.0" "$SKEL/.config/gtk-4.0"
 cp "$HERE/config/gtk/gtk-3.0/"* "$SKEL/.config/gtk-3.0/"
 cp "$HERE/config/gtk/gtk-4.0/"* "$SKEL/.config/gtk-4.0/"
@@ -121,6 +131,7 @@ install -Dm755 "$HERE/config/bin/tomos-session" "$ROOTFS/usr/local/bin/tomos-ses
 install -Dm755 "$HERE/config/bin/tomos-shell" "$ROOTFS/usr/local/bin/tomos-shell"
 install -Dm755 "$HERE/config/bin/tomos-live-apps" "$ROOTFS/usr/local/bin/tomos-live-apps"
 install -Dm755 "$HERE/config/bin/tomos-wallpaper" "$ROOTFS/usr/local/bin/tomos-wallpaper"
+install -Dm755 "$HERE/config/bin/tomos-auto-updates" "$ROOTFS/usr/local/bin/tomos-auto-updates"
 
 # --- system identity --------------------------------------------------------
 say "branding the system"
@@ -362,6 +373,63 @@ fi
 rm -f "$ROOTFS/tmp/google-chrome.deb"
 [ -f "$ROOTFS/opt/google/chrome/chrome" ] ||
 	{ echo "tomos: google chrome is not installed" >&2; exit 1; }
+
+# --- tailscale ---------------------------------------------------------------
+# Tailscale is not in the Ubuntu archive, so the image carries Tailscale's own
+# repository. The key goes in /usr/share/keyrings and the suite mirrors the
+# image's, so the CLI and the daemon stay upgradable from apt.
+say "installing tailscale"
+TS_KEY=/usr/share/keyrings/tailscale-archive-keyring.gpg
+mkdir -p "$ROOTFS/usr/share/keyrings"
+curl -fsSL --retry 3 -o "$ROOTFS$TS_KEY" \
+	"https://pkgs.tailscale.com/stable/ubuntu/$SUITE.noarmor.gpg" ||
+	{ echo "tomos: could not fetch the tailscale signing key for $SUITE" >&2; exit 1; }
+chmod 0644 "$ROOTFS$TS_KEY"
+cat >"$ROOTFS/etc/apt/sources.list.d/tailscale.sources" <<-EOF
+	Types: deb
+	URIs: https://pkgs.tailscale.com/stable/ubuntu
+	Suites: $SUITE
+	Components: main
+	Signed-By: $TS_KEY
+EOF
+chown_shim_on
+if ! in_rootfs "apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends tailscale"; then
+	chown_shim_off
+	echo "tomos: could not install tailscale from pkgs.tailscale.com" >&2
+	exit 1
+fi
+chown_shim_off
+in_rootfs "dpkg -s tailscale >/dev/null 2>&1" ||
+	{ echo "tomos: tailscale did not install" >&2; exit 1; }
+# The daemon must be running for the shell plugin to read a status at all; the
+# package's preset is not applied inside the build chroot, so link it by hand.
+TS_UNIT=""
+for u in usr/lib/systemd/system/tailscaled.service lib/systemd/system/tailscaled.service; do
+	[ -f "$ROOTFS/$u" ] && TS_UNIT="/$u" && break
+done
+[ -n "$TS_UNIT" ] || { echo "tomos: tailscale installed without tailscaled.service" >&2; exit 1; }
+ln -sf "$TS_UNIT" "$ROOTFS/etc/systemd/system/multi-user.target.wants/tailscaled.service"
+
+# --- automatic updates -------------------------------------------------------
+# unattended-upgrades is what the apt-daily timers call; the switches live in
+# 20auto-upgrades and only tomos-auto-updates writes them, so the Updates page's
+# toggle is the single place that decides. A fresh image starts off: nothing
+# should install packages at boot until the user asks for it.
+say "setting up automatic updates"
+chown_shim_on
+if ! in_rootfs "DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends unattended-upgrades"; then
+	chown_shim_off
+	echo "tomos: could not install unattended-upgrades" >&2
+	exit 1
+fi
+chown_shim_off
+in_rootfs "dpkg -s unattended-upgrades >/dev/null 2>&1" ||
+	{ echo "tomos: unattended-upgrades did not install" >&2; exit 1; }
+[ -x "$ROOTFS/usr/local/bin/tomos-auto-updates" ] ||
+	{ echo "tomos: tomos-auto-updates is missing from the image" >&2; exit 1; }
+printf 'APT::Periodic::Update-Package-Lists "0";\nAPT::Periodic::Unattended-Upgrade "0";\n' \
+	>"$ROOTFS/etc/apt/apt.conf.d/20auto-upgrades"
+chmod 0644 "$ROOTFS/etc/apt/apt.conf.d/20auto-upgrades"
 # Chrome is the default browser for the live account (created from /etc/skel)
 # and for anything that asks xdg for a system-wide default.
 cat >"$SKEL/.config/mimeapps.list" <<-'EOF'
@@ -797,17 +865,37 @@ rm -f "$ROOTFS/usr/share/wayland-sessions/hyprland-uwsm.desktop"
 # customize over an older rootfs still ends up with the KVM/QEMU stack.
 say "installing the virtualisation stack"
 chown_shim_on
-if ! in_rootfs "DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils libvirt-daemon-system libvirt-clients virt-manager virtinst ovmf swtpm"; then
+if ! in_rootfs "DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils qemu-guest-agent libvirt-daemon-system libvirt-clients virt-manager virtinst ovmf swtpm"; then
 	chown_shim_off
 	echo "tomos: could not install the virtualisation packages" >&2
 	exit 1
 fi
 chown_shim_off
 in_rootfs "dpkg --audit" | grep -q . && warn "dpkg still reports unfinished packages"
-for p in qemu-system-x86 libvirt-daemon-system virt-manager; do
+for p in qemu-system-x86 qemu-guest-agent libvirt-daemon-system virt-manager; do
 	in_rootfs "dpkg -s $p >/dev/null 2>&1" ||
 		{ echo "tomos: $p did not install" >&2; exit 1; }
 done
+
+# The guest agent answers on /dev/virtio-ports/org.qemu.guest_agent.0, which only
+# exists in a VM that asked for it; the package's unit is not enabled by its
+# postinst, so enable it here for the live session and for installed systems.
+# Enabling with a symlink rather than systemctl keeps this working in the chroot.
+QGA_UNIT=""
+for u in usr/lib/systemd/system/qemu-guest-agent.service lib/systemd/system/qemu-guest-agent.service; do
+	[ -f "$ROOTFS/$u" ] && QGA_UNIT="/$u" && break
+done
+[ -n "$QGA_UNIT" ] || { echo "tomos: qemu-guest-agent installed without its unit" >&2; exit 1; }
+mkdir -p "$ROOTFS/etc/systemd/system/multi-user.target.wants"
+ln -sf "$QGA_UNIT" "$ROOTFS/etc/systemd/system/multi-user.target.wants/qemu-guest-agent.service"
+# The package's unit only tests that it is in a VM, and restarts with no delay;
+# a VM without the port would then spin on a daemon that cannot open its
+# channel. Require the port itself, so the agent runs exactly when a host asked.
+install -d "$ROOTFS/etc/systemd/system/qemu-guest-agent.service.d"
+printf '%s\n' '[Unit]' \
+	'ConditionPathExists=/dev/virtio-ports/org.qemu.guest_agent.0' \
+	>"$ROOTFS/etc/systemd/system/qemu-guest-agent.service.d/no-agent-port.conf"
+say "qemu-guest-agent enabled for VMs that attach the guest-agent port"
 
 # --- locales, keyboard, services --------------------------------------------
 say "system settings"

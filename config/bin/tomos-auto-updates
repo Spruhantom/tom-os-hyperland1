@@ -1,0 +1,56 @@
+#!/bin/sh
+# tomos :: automatic updates
+#
+#   tomos-auto-updates status|on|off
+#
+# Ubuntu's own mechanism: the apt-daily timers run /usr/lib/apt/apt.systemd.daily,
+# which only installs anything when /etc/apt/apt.conf.d/20auto-upgrades has both
+# periodic switches on and unattended-upgrades is installed. The shell's Updates
+# page calls this through `sudo -n`, and this is the only thing that writes that
+# file, so the toggle and the timers can never disagree.
+#
+# status works as a normal user; on/off need root.
+set -eu
+
+CONF=/etc/apt/apt.conf.d/20auto-upgrades
+TIMERS="apt-daily.timer apt-daily-upgrade.timer"
+
+write_conf() {
+	cat >"$CONF" <<-EOF
+		APT::Periodic::Update-Package-Lists "$1";
+		APT::Periodic::Unattended-Upgrade "$1";
+	EOF
+	chmod 0644 "$CONF"
+}
+
+case "${1:-status}" in
+status)
+	if [ ! -r "$CONF" ]; then
+		echo unknown
+		exit 0
+	fi
+	if grep -qE 'APT::Periodic::Unattended-Upgrade[[:space:]]+"1"' "$CONF"; then
+		echo on
+	else
+		echo off
+	fi
+	;;
+on | off)
+	[ "$(id -u)" = 0 ] || {
+		echo "tomos-auto-updates: $1 must run as root" >&2
+		exit 1
+	}
+	if [ "$1" = on ]; then
+		write_conf 1
+		for t in $TIMERS; do systemctl enable --now "$t" >/dev/null 2>&1 || true; done
+	else
+		write_conf 0
+		for t in $TIMERS; do systemctl disable --now "$t" >/dev/null 2>&1 || true; done
+	fi
+	echo "$1"
+	;;
+*)
+	echo "usage: tomos-auto-updates status|on|off" >&2
+	exit 2
+	;;
+esac
