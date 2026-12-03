@@ -319,6 +319,10 @@ install -m644 "$A/bar-bg.png" "$PLY/bar-bg.png"
 install -m644 "$A/scan.png" "$PLY/scan.png"
 install -Dm644 "$HERE/branding/plymouth/plymouthd.conf" "$ROOTFS/etc/plymouth/plymouthd.conf"
 install -Dm755 "$HERE/config/initramfs/tomos-theme.hook" "$ROOTFS/etc/initramfs-tools/hooks/tomos-theme"
+# TPM2 unlock: the token plugin, and the script that tries it before cryptroot
+# asks for the passphrase. The 00- prefix keeps it ahead of cryptroot.
+install -Dm755 "$HERE/config/initramfs/tomos-tpm2.hook" "$ROOTFS/etc/initramfs-tools/hooks/tomos-tpm2"
+install -Dm755 "$HERE/config/initramfs/tomos-tpm2-unlock" "$ROOTFS/etc/initramfs-tools/scripts/local-top/00-tomos-tpm2"
 
 # The initramfs is built from the theme registered through update-alternatives,
 # not from plymouthd.conf, so register the tomos theme before the initramfs runs.

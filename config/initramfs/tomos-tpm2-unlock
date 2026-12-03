@@ -1,0 +1,29 @@
+#!/bin/sh
+# Runs before cryptroot. It tries the TPM2 token and, if that works, opens the
+# mapping so cryptroot finds it already present and never asks for a passphrase.
+# Any failure falls through silently to the normal passphrase prompt, which is
+# also the recovery path when the TPM is cleared or the firmware changes.
+
+# The TPM device can take a moment to show up while modules load.
+i=0
+while [ ! -e /dev/tpm0 ] && [ ! -e /dev/tpmrm0 ] && [ "$i" -lt 50 ]; do
+	sleep 0.1
+	i=$((i + 1))
+done
+[ -e /dev/tpm0 ] || [ -e /dev/tpmrm0 ] || exit 0
+# initramfs-tools keeps its copy of the table at /cryptroot/crypttab; /etc/crypttab
+# is not present this early, and reading it made this script exit before trying.
+CRYPTTAB=/cryptroot/crypttab
+[ -r "$CRYPTTAB" ] || CRYPTTAB=/etc/crypttab
+[ -r "$CRYPTTAB" ] || exit 0
+
+while read -r name source key _; do
+	case "$name" in ''|'#'*) continue ;; esac
+	[ "$key" = none ] || continue
+	[ -e "/dev/mapper/$name" ] && continue
+	# Only volumes that actually carry a TPM2 token are worth the attempt.
+	cryptsetup luksDump --dump-json-metadata "$source" 2>/dev/null | grep -q systemd-tpm2 || continue
+	cryptsetup open --token-only --tries=1 "$source" "$name" >/dev/null 2>&1 && exit 0
+done < "$CRYPTTAB"
+
+exit 0

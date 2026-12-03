@@ -1,0 +1,25 @@
+#!/bin/sh
+# The systemd TPM2 token is handled by a libcryptsetup plugin; without it the
+# initramfs cannot use the token and every boot asks for the passphrase.
+PREREQ=""
+prereqs() { echo "$PREREQ"; }
+case "$1" in
+prereqs)
+	prereqs
+	exit 0
+	;;
+esac
+
+. /usr/share/initramfs-tools/hook-functions
+
+TPM2_PLUGIN=/usr/lib/x86_64-linux-gnu/cryptsetup/libcryptsetup-token-systemd-tpm2.so
+[ -f "$TPM2_PLUGIN" ] && copy_exec "$TPM2_PLUGIN"
+# The plugin reaches the TPM through the TSS2 libraries, which systemd loads
+# with dlopen(); copy_exec on the plugin does not pull those in on every image.
+for lib in libtss2-esys.so.0 libtss2-rc.so.0 libtss2-mu.so.0 libtss2-sys.so.1 \
+           libtss2-tcti-device.so.0 libtss2-tctildr.so.0; do
+	path=$(ldconfig -p | awk -v want="$lib" '$1 == want { print $NF; exit }')
+	[ -n "$path" ] && copy_exec "$path"
+done
+
+manual_add_modules tpm tpm_tis tpm_crb

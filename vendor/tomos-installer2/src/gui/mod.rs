@@ -103,6 +103,7 @@ struct Ui {
     // Disk — encryption and LVM
     encrypt: gtk::Switch,
     lvm: gtk::Switch,
+    tpm_unlock: gtk::Switch,
     crypt_pass: gtk::PasswordEntry,
     crypt_confirm: gtk::PasswordEntry,
     crypt_fields: gtk::Box,
@@ -405,7 +406,7 @@ impl Ui {
         // whatever is already there.
         let crypt = if erase && self.encrypt.is_active() {
             plan::check_passphrase(&self.crypt_pass.text(), &self.crypt_confirm.text())?;
-            Some(Crypt { passphrase: self.crypt_pass.text().to_string() })
+            Some(Crypt { passphrase: self.crypt_pass.text().to_string(), tpm2: self.tpm_unlock.is_active() })
         } else {
             None
         };
@@ -487,6 +488,7 @@ impl Ui {
         let erase = self.erase_opt.is_active();
         self.manual_box.set_visible(!erase);
         self.crypto_box.set_sensitive(erase);
+        self.tpm_unlock.set_sensitive(erase && self.encrypt.is_active());
         for (b, on) in [(&self.erase_box, erase), (&self.manual_box_frame, !erase)] {
             if on { b.add_css_class("selected") } else { b.remove_css_class("selected") }
         }
@@ -1160,6 +1162,7 @@ fn build(app: &gtk::Application, opts: &Options) {
     // Encryption and LVM: only for a fresh disk, where the whole layout is being rebuilt.
     let encrypt = toggle_switch();
     let lvm = toggle_switch();
+    let tpm_unlock = toggle_switch();
     let crypt_pass = gtk::PasswordEntry::new();
     crypt_pass.set_show_peek_icon(true);
     crypt_pass.set_property("placeholder-text", "At least 8 characters");
@@ -1174,6 +1177,7 @@ fn build(app: &gtk::Application, opts: &Options) {
     let crypto_switches = hbox(24);
     crypto_switches.append(&field("ENCRYPT THE DISK (LUKS2)", &encrypt));
     crypto_switches.append(&field("LVM FOR /", &lvm));
+    crypto_switches.append(&field("UNLOCK WITH THE TPM (TPM2)", &tpm_unlock));
     let crypto_box = vbox(8);
     crypto_box.add_css_class("ti-option");
     crypto_box.append(&crypto_switches);
@@ -1182,6 +1186,10 @@ fn build(app: &gtk::Application, opts: &Options) {
         "ti-muted",
     )));
     crypto_box.append(&crypt_fields);
+    crypto_box.append(&wrap(label(
+        "With TPM unlock the chip opens the disk at boot; the passphrase stays as the recovery path.",
+        "ti-muted",
+    )));
     let disk_page = vbox(14);
     disk_page.append(&page_header("DISK", "Where should tomos go? Nothing is written until you confirm on the last page."));
     disk_page.append(&disk_list);
@@ -1355,6 +1363,7 @@ fn build(app: &gtk::Application, opts: &Options) {
         swap,
         encrypt: encrypt.clone(),
         lvm: lvm.clone(),
+        tpm_unlock: tpm_unlock.clone(),
         crypt_pass,
         crypt_confirm,
         crypt_fields,

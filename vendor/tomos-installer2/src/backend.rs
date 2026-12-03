@@ -326,6 +326,26 @@ pub fn build_steps(plan: &InstallPlan, ctx: &Context) -> Vec<Step> {
         // The passphrase, not a key file: `open --key-file -` would take the newline as
         // part of the key while luksFormat stripped it, and the two keys would differ.
         // Both read the passphrase from stdin here, exactly as the boot prompt does.
+        if plan.crypt.as_ref().is_some_and(|c| c.tpm2) {
+            // Before the installer opens the volume: cryptenroll activates it
+            // itself to authorize the new keyslot and fails with EPERM on a
+            // device that is already mapped. The passphrase keyslot stays as the
+            // recovery path when the TPM is cleared or the firmware changes; the
+            // new one is bound to PCR 7 (firmware and Secure Boot state) and is
+            // what the initramfs hook uses before it falls back to asking.
+            // cryptenroll has no stdin option, so the passphrase goes through a
+            // tmpfs file that is removed by the same command. The file must hold
+            // exactly the key bytes: `pass` ends in the newline that luksFormat
+            // strips, and --unlock-key-file takes a whole file verbatim, so a
+            // newline here makes cryptenroll unlock with the wrong key (EPERM).
+            let unlock_key = plan.crypt.as_ref().map(|c| c.passphrase.clone()).unwrap_or_default();
+            let enroll = "umask 077; cat >/run/tomos-enroll.key; \
+                 systemd-cryptenroll --unlock-key-file=/run/tomos-enroll.key --tpm2-device=auto --tpm2-pcrs=7 \"$1\"; \
+                 rc=$?; rm -f /run/tomos-enroll.key; exit $rc";
+            format.push(Action::Run(
+                Cmd::new("sh", &["-c", enroll, "sh", root.as_str()]).with_secret_stdin(unlock_key),
+            ));
+        }
         format.push(Action::Run(Cmd::new("cryptsetup", &["open", &root, LUKS_NAME]).with_secret_stdin(pass)));
         format.push(Action::WaitFor(vec![format!("/dev/mapper/{LUKS_NAME}")]));
         fs_dev = format!("/dev/mapper/{LUKS_NAME}");
@@ -1553,7 +1573,11 @@ mod tests {
     }
 
     fn encrypted(fs: Filesystem, lvm: bool) -> InstallPlan {
-        InstallPlan { crypt: Some(Crypt { passphrase: "correct horse".into() }), lvm, ..plan(Storage::Erase { disk: "/dev/vda".into() }, fs) }
+        InstallPlan {
+            crypt: Some(Crypt { passphrase: "correct horse".into(), tpm2: false }),
+            lvm,
+            ..plan(Storage::Erase { disk: "/dev/vda".into() }, fs)
+        }
     }
 
     fn crypttab(steps: &[Step]) -> Option<String> {
@@ -1561,6 +1585,39 @@ mod tests {
             Action::Write { path, contents } if path.ends_with("/etc/crypttab") => Some(contents.clone()),
             _ => None,
         })
+    }
+
+    #[test]
+    fn tpm2_enrollment_is_optional_and_keeps_the_passphrase() {
+        let mut p = encrypted(Filesystem::Ext4, false);
+        p.crypt.as_mut().unwrap().tpm2 = true;
+        let steps = build_steps(&p, &ctx(true));
+        let joined = all_cmds(&steps).join("\n");
+        assert!(joined.contains(
+            "systemd-cryptenroll --unlock-key-file=/run/tomos-enroll.key --tpm2-device=auto --tpm2-pcrs=7"
+        ));
+        assert!(joined.contains("rm -f /run/tomos-enroll.key"), "the key file does not outlive the enrollment");
+        assert!(joined.contains("sh -c"), "the passphrase reaches cryptenroll through stdin");
+        // The key file is fed verbatim, so it must not carry the newline that
+        // luksFormat strips; otherwise cryptenroll unlocks with the wrong key.
+        let enroll_key = steps
+            .iter()
+            .flat_map(|s| &s.actions)
+            .find_map(|a| match a {
+                Action::Run(c) if c.args.iter().any(|x| x.contains("systemd-cryptenroll")) => c.clone().stdin,
+                _ => None,
+            });
+        assert_eq!(enroll_key.as_deref(), Some("correct horse"));
+        assert!(
+            joined.find("systemd-cryptenroll").unwrap() < joined.find("cryptsetup open").unwrap(),
+            "enrolling on an already-open volume returns EPERM"
+        );
+        // The passphrase keyslot is the recovery path, so it must still exist.
+        assert!(joined.contains("cryptsetup luksFormat"));
+        assert!(joined.contains("cryptsetup open /dev/vda4 tomos-crypt"));
+        // Without the option nothing is enrolled.
+        let plain = all_cmds(&build_steps(&encrypted(Filesystem::Ext4, false), &ctx(true))).join("\n");
+        assert!(!plain.contains("systemd-cryptenroll"));
     }
 
     #[test]
@@ -1631,7 +1688,7 @@ mod tests {
     #[test]
     fn manual_encryption_is_refused_under_secure_boot() {
         let mut p = plan(Storage::Manual { root: "/dev/sda5".into(), esp: Some("/dev/sda1".into()), disk: "/dev/sda".into() }, Filesystem::Ext4);
-        p.crypt = Some(Crypt { passphrase: "correct horse battery".into() });
+        p.crypt = Some(Crypt { passphrase: "correct horse battery".into(), tpm2: false });
         let sb = Context { secure_boot: true, ..ctx(true) };
         let err = check_bootable(&p, &sb).unwrap_err();
         assert!(err.contains("Secure Boot") && err.contains("Erase the disk"), "{err}");

@@ -62,6 +62,10 @@ pub enum Storage {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Crypt {
     pub passphrase: String,
+    /// Also enroll the TPM2 chip so booting does not ask for the passphrase. The
+    /// passphrase keyslot stays in place, so it remains the recovery path.
+    #[serde(default)]
+    pub tpm2: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -378,6 +382,14 @@ mod tests {
     }
 
     #[test]
+    fn tpm2_defaults_to_off() {
+        let mut v = serde_json::to_value(good()).unwrap();
+        v["crypt"] = serde_json::json!({ "passphrase": "correct horse" });
+        let p: InstallPlan = serde_json::from_value(v).unwrap();
+        assert!(!p.crypt.unwrap().tpm2, "old plans keep asking for the passphrase");
+    }
+
+    #[test]
     fn passwords() {
         assert!(check_password("secret1", "secret1").is_ok());
         assert!(check_password("neon", "neon").is_ok());
@@ -437,9 +449,9 @@ mod tests {
         assert!(check_passphrase("correct horse", "correct hors").is_err());
         assert!(check_passphrase("correct\nhorse", "correct\nhorse").is_err());
         let mut p = good();
-        p.crypt = Some(Crypt { passphrase: "short".into() });
+        p.crypt = Some(Crypt { passphrase: "short".into(), tpm2: false });
         assert!(p.validate().is_err(), "plan validation checks the passphrase too");
-        p.crypt = Some(Crypt { passphrase: "correct horse".into() });
+        p.crypt = Some(Crypt { passphrase: "correct horse".into(), tpm2: false });
         assert_eq!(p.validate(), Ok(()));
         assert_eq!(p.redacted().crypt.unwrap().passphrase, "********");
     }
