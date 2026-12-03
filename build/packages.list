@@ -73,6 +73,9 @@ brightnessctl
 playerctl
 swaybg
 polkitd
+# polkit 127 keeps the escalation binary in its own package; without it the
+# shell's root actions (the login card, tomos-dm) have nothing to prompt with.
+pkexec
 libseat1
 xwayland
 upower
@@ -124,6 +127,15 @@ network-manager
 wpasupplicant
 iw
 rfkill
+
+# --- login ------------------------------------------------------------------
+# ly is the default display manager and is built in 20-customize. TDM's runtime
+# (greetd + cage) is installed there too: greetd's postinst creates the greeter
+# user with adduser --home, which chowns a uid that does not exist in the
+# unprivileged build namespace, so it needs the shim in that stage.
+# The PAM module behind TDM's two-factor sign-in ships in the image so the
+# login-screen card can turn it on without a network.
+libpam-google-authenticator
 
 # --- gtk apps ---------------------------------------------------------------
 # the GTK4 installer and word editor; the login screen is ly, built in 20-customize

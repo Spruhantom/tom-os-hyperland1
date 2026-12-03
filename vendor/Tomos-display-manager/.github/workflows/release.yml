@@ -1,0 +1,109 @@
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+  # `gh workflow run` below dispatches another workflow.
+  actions: write
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: The tag matches Cargo.toml
+        # A tag without a version bump publishes binaries that still call
+        # themselves the old release, and nothing else in CI notices.
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)
+          [ "v$version" = "${GITHUB_REF_NAME}" ] ||
+            { echo "tag ${GITHUB_REF_NAME} does not match Cargo.toml version $version"; exit 1; }
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libgtk-4-dev pkg-config
+          rustup toolchain install stable --profile minimal
+      - run: cargo test --release --locked && cargo build --release --locked
+      - run: scripts/package.sh
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          title="TDM ${tag#v}"
+          notes=".github/release-notes/${tag}.md"
+          # The release starts as a draft: draft assets are not public, so a
+          # distro where the install breaks never leaves a live release. It is
+          # un-drafted only after the install test below passes.
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            if [ -f "$notes" ]; then
+              gh release create "$tag" --draft --title "$title" --notes-file "$notes"
+            else
+              # No hand-written notes for this tag: GitHub's list of merged
+              # pull requests is better than a template that went stale.
+              gh release create "$tag" --draft --title "$title" --generate-notes
+            fi
+          fi
+          gh release upload "$tag" dist/tdm-x86_64-linux.tar.gz dist/tdm-x86_64-linux.tar.gz.sha256 --clobber
+
+          # A release created with the default token does not start other
+          # workflows, so `on: release` in oneliner.yml never fires for it.
+          # workflow_dispatch is exempt from that rule: ask for the install
+          # test explicitly, on the default branch whose install.sh it uses.
+          previous=$(gh run list --workflow=oneliner.yml --event=workflow_dispatch \
+            --limit 1 --json databaseId --jq '.[0].databaseId // ""')
+          gh workflow run oneliner.yml -f "release_tag=$tag"
+
+          # Find the run we just asked for, without mistaking the weekly
+          # schedule or the previous release's run for it.
+          run_id=""
+          for _ in $(seq 1 30); do
+            run_id=$(gh run list --workflow=oneliner.yml --event=workflow_dispatch \
+              --limit 1 --json databaseId --jq '.[0].databaseId // ""')
+            if [ -n "$run_id" ] && [ "$run_id" != "$previous" ]; then break; fi
+            run_id=""
+            sleep 10
+          done
+          if [ -z "$run_id" ]; then
+            echo "::error::dispatched oneliner.yml but no run appeared within five minutes"
+            exit 1
+          fi
+
+          # A distro where the install breaks must not leave this run green.
+          if ! gh run watch "$run_id" --exit-status --interval 30; then
+            gh run view "$run_id" --json jobs --jq '.jobs[] | "\(.conclusion)\t\(.name)"'
+            echo "::error::install test failed: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${run_id}"
+            echo "::error::$tag stays a draft release; fix the install and re-run this workflow"
+            exit 1
+          fi
+
+          # Install-tested on every distro: now make it visible.
+          # Publishing a freshly created release makes it "Latest" by date
+          # alone, so re-running an old tag would drag Latest backwards from
+          # the newer release that should own it.
+          newest=$(gh release list --limit 100 --json tagName,isPrerelease \
+            --jq '.[] | select(.isPrerelease | not) | .tagName' | sort -V | tail -n1)
+          if [ "$tag" = "$newest" ]; then
+            gh release edit "$tag" --draft=false --latest
+          else
+            gh release edit "$tag" --draft=false --latest=false
+          fi
+          echo "newest release tag: $newest"
+
+          # The release page answering is not the same as its assets being
+          # served: a just-published tarball 404s for about a minute. A
+          # release nobody can download must not leave this run green.
+          asset="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/download/${tag}/tdm-x86_64-linux.tar.gz"
+          served=0 code=""
+          for attempt in $(seq 1 18); do
+            code=$(curl -sSL -o /dev/null -w '%{http_code}' --max-time 60 "$asset" || true)
+            if [ "$code" = 200 ]; then served=1; break; fi
+            echo "asset not served yet (HTTP ${code}) - attempt ${attempt}/18, retrying in 10s"
+            sleep 10
+          done
+          if [ "$served" != 1 ]; then
+            echo "::error::${asset} answers HTTP ${code} - the release is published but not downloadable"
+            exit 1
+          fi
+          echo "public asset downloadable: ${asset}"
+          echo "install test passed: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${run_id}"
+          echo "published: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/${tag}"

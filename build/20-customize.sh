@@ -345,6 +345,53 @@ chown_shim_on() {
 	chmod 0755 "$ROOTFS/usr/local/bin/chown"
 }
 chown_shim_off() { rm -f "$ROOTFS/usr/local/bin/chown"; }
+# greetd's postinst creates _greetd with `adduser --home /var/lib/greetd`, and
+# adduser chowns that home to the new uid. A build that is not root runs in a
+# user namespace where only root is mapped, so the chown fails with EINVAL and
+# greetd stays unconfigured. These shims create the user and the home without
+# touching ownership: the image is squashed -all-root, so the owner is lost
+# anyway and the greeter only needs a world-readable home.
+dm_user_shim_on() {
+	# dpkg runs maintainer scripts with its own PATH, which does not reach
+	# /usr/local/bin, so the shim has to sit on the real path. Keep the originals
+	# next to it and put them back in dm_user_shim_off.
+	for tool in adduser addgroup; do
+		if [ -e "$ROOTFS/usr/sbin/$tool" ] && [ ! -e "$ROOTFS/usr/sbin/$tool.tomos-real" ]; then
+			mv "$ROOTFS/usr/sbin/$tool" "$ROOTFS/usr/sbin/$tool.tomos-real"
+		fi
+	done
+	cat >"$ROOTFS/usr/sbin/addgroup" <<-'EOF'
+		#!/bin/sh
+		# tomos build shim: see dm_user_shim_on in 20-customize.sh
+		for last; do :; done
+		/usr/sbin/groupadd -f -r "$last"
+	EOF
+	cat >"$ROOTFS/usr/sbin/adduser" <<-'EOF'
+		#!/bin/sh
+		# tomos build shim: see dm_user_shim_on in 20-customize.sh
+		home=
+		group=
+		while [ "$#" -gt 1 ]; do
+			case "$1" in
+			--home) home=$2; shift 2 ;;
+			--ingroup) group=$2; shift 2 ;;
+			*) shift ;;
+			esac
+		done
+		/usr/sbin/useradd -r -M -d "${home:-/nonexistent}" ${group:+-g "$group"} "$1" || true
+		[ -n "$home" ] && install -d -m0755 "$home"
+		exit 0
+	EOF
+	chmod 0755 "$ROOTFS/usr/sbin/addgroup" "$ROOTFS/usr/sbin/adduser"
+}
+dm_user_shim_off() {
+	rm -f "$ROOTFS/usr/sbin/addgroup" "$ROOTFS/usr/sbin/adduser"
+	for tool in adduser addgroup; do
+		if [ -e "$ROOTFS/usr/sbin/$tool.tomos-real" ]; then
+			mv "$ROOTFS/usr/sbin/$tool.tomos-real" "$ROOTFS/usr/sbin/$tool"
+		fi
+	done
+}
 
 # A run that stopped mid-install leaves packages unconfigured, which makes every
 # later apt call fail before it installs anything. Finish them first.
@@ -446,6 +493,65 @@ cat >"$SKEL/.config/mimeapps.list" <<-'EOF'
 	application/xhtml+xml=google-chrome.desktop
 EOF
 install -Dm644 "$SKEL/.config/mimeapps.list" "$ROOTFS/etc/xdg/mimeapps.list"
+
+# --- display manager (TDM, optional) ----------------------------------------
+# ly stays the default login screen; TDM is built and installed so the shell's
+# Login screen card (plugins/login) can switch to it with tomos-dm.
+# greetd and cage come from the archive, but greetd's postinst cannot create its
+# user here; install them with the shim. A failed earlier run can leave greetd
+# half-configured, and the postinst would then take its upgrade path, so purge it
+# first and start from a fresh install.
+say "installing the TDM runtime (greetd, cage)"
+if in_rootfs "dpkg-query -W -f='\${Status}' greetd 2>/dev/null | grep -qv 'install ok installed'"; then
+	in_rootfs "dpkg --purge --force-all greetd" >/dev/null 2>&1 || true
+fi
+dm_user_shim_on
+if ! in_rootfs "apt-get install -y --no-install-recommends greetd cage libpam-google-authenticator"; then
+	dm_user_shim_off
+	echo "tomos: could not install greetd/cage" >&2
+	exit 1
+fi
+dm_user_shim_off
+# TDM comes from github.com/Spruhantom/tomos-tdm1, vendored under vendor/
+# (see VENDORED for the pinned commit). Since 0.2 the greeter runs under
+# tdm-session, which starts cage itself and restarts it if the greeter dies.
+say "building tomos display manager (tdm)"
+rm -rf "$ROOTFS/tmp/tdm-src"
+cp -a "$HERE/vendor/Tomos-display-manager" "$ROOTFS/tmp/tdm-src"
+# a previous run trims the package lists, so a re-run of this stage needs them back
+if ! compgen -G "$ROOTFS/var/lib/apt/lists/*Packages*" >/dev/null; then
+	in_rootfs "apt-get update -qq"
+fi
+if ! in_rootfs "DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends build-essential pkg-config libgtk-4-dev rustc cargo"; then
+	echo "tomos: could not install the TDM build dependencies" >&2
+	exit 1
+fi
+if ! in_rootfs "cd /tmp/tdm-src && CARGO_HOME=/root/.cargo cargo build --release --locked --bins"; then
+	echo "tomos: tdm build failed" >&2
+	exit 1
+fi
+install -Dm755 "$ROOTFS/tmp/tdm-src/target/release/tdm" "$ROOTFS/usr/bin/tdm"
+install -Dm755 "$ROOTFS/tmp/tdm-src/target/release/tdm-greeter" "$ROOTFS/usr/bin/tdm-greeter"
+# from here on these are TDM's own data files, installed the way its install.sh does
+install -Dm755 "$HERE/vendor/Tomos-display-manager/data/tdm-session" "$ROOTFS/usr/bin/tdm-session"
+# the switcher is TDM's own, adapted here for ly@tty2 and display-manager.service
+install -Dm755 "$HERE/config/bin/tomos-dm" "$ROOTFS/usr/bin/tomos-dm"
+# the login card's root helper: greeter theme, background and the 2FA PAM line
+install -Dm755 "$HERE/config/bin/tomos-tdm-settings" "$ROOTFS/usr/bin/tomos-tdm-settings"
+install -Dm644 "$HERE/vendor/Tomos-display-manager/data/logo.png" "$ROOTFS/usr/share/tdm/logo.png"
+install -Dm644 "$HERE/vendor/Tomos-display-manager/data/fonts/TDMIcons.otf" \
+	"$ROOTFS/usr/share/fonts/tdm/TDMIcons.otf"
+install -Dm644 "$HERE/vendor/Tomos-display-manager/data/fonts/LICENSE-OFL.txt" \
+	"$ROOTFS/usr/share/licenses/tdm/TDMIcons-LICENSE-OFL.txt"
+install -Dm644 "$HERE/vendor/Tomos-display-manager/data/wallpaper-eclipse.png" \
+	"$ROOTFS/usr/share/backgrounds/tomos/wallpaper-eclipse.png"
+# the greeter keeps its remembered user in /var/lib/tdm; systemd-tmpfiles creates
+# it owned by the greeter account at boot (the build squashes owners to root)
+install -Dm644 "$HERE/vendor/Tomos-display-manager/data/tdm.tmpfiles" \
+	"$ROOTFS/usr/lib/tmpfiles.d/tdm.conf"
+install -Dm644 "$HERE/vendor/Tomos-display-manager/data/50-tdm-greeter.rules" \
+	"$ROOTFS/etc/polkit-1/rules.d/50-tdm-greeter.rules"
+rm -rf "$ROOTFS/tmp/tdm-src"
 
 # --- installer (GTK, same toolchain) ----------------------------------------
 say "building the tomos installer"
@@ -940,6 +1046,38 @@ if in_rootfs "ldd /usr/bin/quickshell | grep -q 'not found'"; then
 fi
 rm -rf "$ROOTFS/tmp/qs-src" "$ROOTFS/tmp/cs-src" "$ROOTFS/tmp/m3-src" "$ROOTFS/tmp/cava-src"
 
+# greetd owns the greeter session; tdm-greeter is its UI, cage hosts GTK.
+# It is installed but not enabled: ly is the default login screen.
+GREETD_USER=_greetd
+if [ -f "$ROOTFS/usr/lib/sysusers.d/greetd.conf" ]; then
+	GREETD_USER="$(sed -n 's/^u[[:space:]]\+\([^[:space:]]\+\).*/\1/p' \
+		"$ROOTFS/usr/lib/sysusers.d/greetd.conf" | head -1)"
+	[ -n "$GREETD_USER" ] || GREETD_USER=_greetd
+fi
+# cage needs the DRM and input devices; the greetd greeter account is created
+# without those groups, so the greeter would exit before creating a session.
+for group in video render input; do
+	in_rootfs "getent group $group >/dev/null 2>&1 || groupadd -r $group"
+done
+in_rootfs "usermod -aG video,render,input $GREETD_USER" \
+	|| warn "could not add $GREETD_USER to the video/input groups"
+
+# the greeter runs as $GREETD_USER and cannot enter a 0750 home; the image is
+# squashed -all-root, so the owner cannot be the greeter and the mode must allow it.
+install -d -m0755 "$ROOTFS/var/lib/greetd"
+install -d "$ROOTFS/etc/greetd" "$ROOTFS/etc/tdm"
+# TDM's own greetd/greeter configuration, with the image's greeter account and
+# the session name this image actually installs (hyprland.desktop: Hyprland).
+sed -e "s/@GREETD_USER@/$GREETD_USER/g" -e "s/_greetd/$GREETD_USER/g" \
+	"$HERE/vendor/Tomos-display-manager/data/greetd-config.toml" >"$ROOTFS/etc/greetd/config.toml"
+sed "s/^default_session = .*/default_session = Hyprland/" \
+	"$HERE/vendor/Tomos-display-manager/data/greeter.conf" >"$ROOTFS/etc/tdm/greeter.conf"
+# greetd's stock PAM service is a bare `@include login`, which hides the
+# password step from `tdm 2fa status` and from anyone reading the file; the
+# image's own copy spells the shared stack out so the 2FA line has a visible
+# place to go (immediately after the password).
+install -Dm644 "$HERE/config/pam.d/greetd" "$ROOTFS/etc/pam.d/greetd"
+
 # UWSm is not installed; its session entry would only fail from the login screen.
 rm -f "$ROOTFS/usr/share/wayland-sessions/hyprland-uwsm.desktop"
 
@@ -995,6 +1133,8 @@ rm -f "$ROOTFS"/etc/netplan/*.yaml 2>/dev/null || true
 systemctl --root="$ROOTFS" enable NetworkManager.service ly@tty2.service \
 	bluetooth.service power-profiles-daemon.service tomos-live-setup.service \
 	>/dev/null 2>&1 || warn "could not enable services offline"
+# TDM is installed for the shell's Login screen card, but ly is the default.
+systemctl --root="$ROOTFS" disable greetd.service >/dev/null 2>&1 || true
 # ly is the login screen; the alias is what a bare `systemctl start
 # display-manager` resolves, and what the installed system gets as well.
 ln -sf /usr/lib/systemd/system/ly@tty2.service \

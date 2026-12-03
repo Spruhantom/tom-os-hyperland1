@@ -1,0 +1,15 @@
+#%PAM-1.0
+# tomos :: greetd's PAM service for the login screen.
+#
+# greetd's stock file is a single `@include login`. TDM's two-factor setup adds
+# the google-authenticator module line right after the line that asks for the
+# password, and its `tdm 2fa status` only recognises the shared stacks
+# (common-auth / system-auth / password-auth) as that line - with
+# `@include login` it reports "nothing in the stack asks for a password" even
+# though the code is asked for correctly. Spelling the stack out keeps the
+# password-then-code order visible to the user and to TDM. The module line
+# itself is not shipped here: the login card adds and removes it.
+@include common-auth
+@include common-account
+@include common-password
+@include common-session
