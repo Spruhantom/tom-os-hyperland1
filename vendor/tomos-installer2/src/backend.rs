@@ -423,6 +423,17 @@ pub fn build_steps(plan: &InstallPlan, ctx: &Context) -> Vec<Step> {
                 ctx.luks_uuid
             ),
         });
+        // The LUKS header is the one part of the container that cannot be
+        // rebuilt, and without it the passphrase opens nothing. A copy on the
+        // plain /boot partition can be restored from the live USB.
+        if boot_dev.is_some() {
+            let backup = t(tg, "/boot/tomos-luks-header.backup");
+            cfg.push(Action::Run(Cmd::new(
+                "cryptsetup",
+                &["luksHeaderBackup", &root, "--header-backup-file", &backup],
+            )));
+            cfg.push(Action::Run(Cmd::new("chmod", &["600", &backup])));
+        }
     }
     let swapfile = if btrfs { "/swap/swapfile" } else { "/swapfile" };
     if plan.swap_mib > 0 {
@@ -481,6 +492,11 @@ pub fn build_steps(plan: &InstallPlan, ctx: &Context) -> Vec<Step> {
             "# Set by the tomos installer\nXKBMODEL=\"pc105\"\nXKBLAYOUT=\"{layout}\"\nXKBVARIANT=\"{variant}\"\nXKBOPTIONS=\"\"\n\nBACKSPACE=\"guess\"\n"
         ),
     });
+    // console-setup caches the keymap it generated when the image was built and
+    // the boot scripts run that cache (keyboard-setup.sh), while the initramfs
+    // copies the same cached kmap. Editing /etc/default/keyboard alone would
+    // leave both of them on the image's US keymap and only reach Hyprland.
+    cfg.push(Action::Run(chroot(tg, &["setupcon", "--save-only"])));
     let hypr = t(tg, "/etc/skel/.config/hypr/hyprland.conf");
     cfg.push(Action::SetLine { path: hypr.clone(), key: "kb_layout".into(), line: format!("    kb_layout = {layout}"), after: None, optional: true });
     cfg.push(Action::SetLine {
@@ -1445,6 +1461,10 @@ mod tests {
         assert!(pos("mkfs.ext4") < pos("unsquashfs"));
         assert!(pos("unsquashfs") < pos("useradd"));
         assert!(pos("dpkg --purge") < pos("update-initramfs"));
+        // The chosen console layout has to be regenerated before the initramfs
+        // is built; that cache is what the boot prompt and ly read.
+        assert!(joined.contains("setupcon --save-only"), "the keymap cache is rebuilt from /etc/default/keyboard");
+        assert!(pos("setupcon --save-only") < pos("update-initramfs"));
         // The live kernel is copied in, or update-grub writes an empty config.
         assert!(joined.contains("/boot/vmlinuz-$kver"), "the live kernel is installed into the new system");
         assert!(pos("live/vmlinuz") < pos("update-grub"));
@@ -1559,6 +1579,11 @@ mod tests {
             "mkfs.ext4 -F -q -L TOMOS-BOOT -U 2a3b4c5d-6e7f-4a8b-9c0d-1e2f3a4b5c6d -O ^metadata_csum_seed /dev/vda3"
         ));
         assert!(joined.contains("mount /dev/vda3 /mnt/tomos-target/boot"));
+        // Without its header the volume cannot be opened even with the passphrase.
+        assert!(joined.contains(
+            "cryptsetup luksHeaderBackup /dev/vda4 --header-backup-file /mnt/tomos-target/boot/tomos-luks-header.backup"
+        ));
+        assert!(joined.contains("chmod 600 /mnt/tomos-target/boot/tomos-luks-header.backup"));
         assert!(!joined.contains("--key-file"), "a key file would include the trailing newline");
         assert!(joined.contains("pvcreate -ff -y /dev/mapper/tomos-crypt"));
         assert!(joined.contains("vgcreate -y tomos /dev/mapper/tomos-crypt"));
