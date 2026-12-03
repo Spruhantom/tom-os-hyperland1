@@ -109,6 +109,21 @@ if [ "$want" != "$got" ]; then
 	exit 1
 fi
 
+# A failed sign-in must clear the password field, or the next attempt types
+# onto the old text and fails again with no hint why. That behaviour rides on
+# one config line, so check the file that ships rather than the one the
+# customize stage just wrote: a dropped ly_set would otherwise reach the ISO
+# silently.
+say "checking the shipped ly config clears a failed password"
+ly_conf="$(unsquashfs -cat "$SQ" etc/ly/config.ini 2>/dev/null)"
+[ -n "$ly_conf" ] \
+	|| { echo "tomos: $SQ has no readable etc/ly/config.ini to ship" >&2; exit 1; }
+grep -qx 'clear_password = true' <<<"$ly_conf" || {
+	echo "tomos: the shipped /etc/ly/config.ini does not set clear_password = true." >&2
+	echo "tomos: keep ly_set clear_password true in build/20-customize.sh and rebuild the squashfs." >&2
+	exit 1
+}
+
 ln -f "$SQ" "$ISO_TREE/live/filesystem.squashfs" 2>/dev/null ||
 	cp "$SQ" "$ISO_TREE/live/filesystem.squashfs"
 
