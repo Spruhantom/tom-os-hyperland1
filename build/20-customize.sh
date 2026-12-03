@@ -586,6 +586,9 @@ ly_set box_position_v 0.62
 ly_set clock %H:%M
 ly_set asterisk 0x2022
 ly_set input_len 32
+# A failed sign-in keeps the password by upstream default; starting the next
+# attempt empty lets a retype replace it without erasing the old one first.
+ly_set clear_password true
 ly_set numlock false
 ly_set full_color true
 ly_set bigclock none
