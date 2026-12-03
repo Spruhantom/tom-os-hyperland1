@@ -1,6 +1,7 @@
 {
   "enabled": {
     "tailscale": true,
-    "apt": true
+    "apt": true,
+    "login": true
   }
 }

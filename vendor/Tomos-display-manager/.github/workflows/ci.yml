@@ -1,0 +1,278 @@
+name: ci
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libgtk-4-dev pkg-config xvfb cage xinit policykit-1 dbus xdotool imagemagick python3 shellcheck
+          rustup toolchain install stable --profile minimal
+          rustup component add rustfmt
+          cargo --version
+      - name: Formatting
+        # Minimal toolchains do not ship rustfmt, hence the component above.
+        run: cargo fmt --all -- --check
+      - name: Shellcheck
+        # The installer is the only script a user pipes straight into bash.
+        run: |
+          shellcheck --version
+          shellcheck install.sh
+      - name: Test
+        run: cargo test --release --locked
+      - name: Build
+        run: cargo build --release --locked
+      - name: Smoke test the greeter on a virtual screen
+        run: |
+          ./target/release/tdm --version
+          ./target/release/tdm config
+          printf 'theme = light\ncss = %s/ci.css\nbrand = CI\n' "$PWD" > ci.conf
+          printf '.tdm-title { color: #39ff14; }\n' > ci.css
+          TDM_CONFIG=$PWD/ci.conf TDM_STATE=/tmp/tdm-state TDM_WINDOWED=1 GSK_RENDERER=cairo \
+            timeout 8 xvfb-run -a ./target/release/tdm-greeter > greeter.log 2>&1 || code=$?
+          cat greeter.log
+          # timeout (124) means it was still running happily after 8 seconds
+          [ "${code:-0}" = 124 ] || { echo "greeter exited early with ${code:-0}"; exit 1; }
+          ! grep -q 'custom CSS' greeter.log
+      - name: The login screen's behaviour on a virtual screen
+        # Blanking and wake-on-input are checked by measuring screenshots of
+        # the virtual screen; the status label and each power button's state
+        # are read back through TDM_TRACE_UI=1. The polkit cases install a
+        # temporary rule that denies, then one that allows.
+        run: scripts/ui-test.sh
+
+      - name: Check the login screen configuration
+        run: |
+          mkdir -p ci-sessions/wayland-sessions
+          printf '[Desktop Entry]\nName=CI Desktop\nExec=true\nType=Application\n' > ci-sessions/wayland-sessions/ci.desktop
+          printf 'theme = light\ncss = %s/ci.css\nsession_dirs = %s/ci-sessions\n' "$PWD" "$PWD" > ci-check.conf
+          TDM_CONFIG=$PWD/ci-check.conf ./target/release/tdm-greeter --check
+          # A missing stylesheet must block the install, not slip through.
+          printf 'css = %s/nope.css\nsession_dirs = %s/ci-sessions\n' "$PWD" "$PWD" > ci-broken.conf
+          if TDM_CONFIG=$PWD/ci-broken.conf ./target/release/tdm-greeter --check; then
+            echo "--check accepted a missing CSS file"; exit 1
+          fi
+      - name: The supervisor keeps a login screen through a crash loop
+        run: |
+          mkdir -p /tmp/tdm-sup
+          TDM_CAGE=/bin/false TDM_GREETER=/bin/true TDM_STATE=/tmp/tdm-sup \
+          TDM_FAST_FAIL=0 TDM_FAILS_BEFORE_SAFE=2 TDM_FAILS_BEFORE_SLOW=3 \
+          TDM_DELAY=0 TDM_DELAY_SAFE=0 TDM_DELAY_SLOW=0 \
+            timeout 5 ./data/tdm-session 2> supervisor.log || true
+          cat supervisor.log
+          grep -q 'safe mode' supervisor.log
+          grep -q 'tomos-dm previous' supervisor.log
+          test -s /tmp/tdm-sup/greeter.log
+      - name: The supervisor keeps the layout, the output and the screen reader, falls back to X11, and ignores them in safe mode
+        run: |
+          work=$(mktemp -d)
+          mkdir -p "$work/bin" "$work/state"
+          printf '#!/bin/sh\necho "cage: $*" >> "$TDM_TEST_DIR/calls.txt"\nenv | grep -E "^XKB_DEFAULT" >> "$TDM_TEST_DIR/xkb.txt" 2>/dev/null || true\nexit 1\n' > "$work/bin/cage"
+          printf '#!/bin/sh\necho "xinit: $*" >> "$TDM_TEST_DIR/calls.txt"\nexit 1\n' > "$work/bin/xinit"
+          printf '#!/bin/sh\necho "orca $*" >> "$TDM_TEST_DIR/orca.txt"\nsleep 30\n' > "$work/bin/orca"
+          chmod +x "$work/bin/"*
+          printf 'keyboard_layout = us:intl\noutput = HDMI-A-1\naccessibility = true\n' > "$work/greeter.conf"
+          PATH="$work/bin:$PATH" TDM_TEST_DIR=$work \
+          TDM_CONFIG=$work/greeter.conf TDM_CAGE=$work/bin/cage TDM_GREETER=/bin/true TDM_STATE=$work/state \
+          TDM_FAST_FAIL=0 TDM_FAILS_BEFORE_SAFE=2 TDM_FAILS_BEFORE_SLOW=3 TDM_FAILS_BEFORE_X11=4 \
+          TDM_DELAY=0 TDM_DELAY_SAFE=0 TDM_DELAY_SLOW=0 \
+            timeout 4 ./data/tdm-session 2> "$work/supervisor.log" || true
+          sort -u "$work/supervisor.log" | head -20
+          grep -q 'keyboard layout us:intl' "$work/supervisor.log"
+          grep -q 'login screen on output HDMI-A-1' "$work/supervisor.log"
+          grep -q '^cage: -s -m HDMI-A-1' "$work/calls.txt"
+          grep -q 'XKB_DEFAULT_LAYOUT=us' "$work/xkb.txt"
+          grep -q 'XKB_DEFAULT_VARIANT=intl' "$work/xkb.txt"
+          test -s "$work/orca.txt"
+          grep -q 'trying the login screen on X11' "$work/supervisor.log"
+          grep -q '^xinit: /bin/true' "$work/calls.txt"
+
+          # Safe mode tells the greeter to ignore greeter.conf, so the kiosk
+          # must ignore it too: a monitor name cage cannot find is exactly
+          # what could keep the login screen from starting in the one mode
+          # that is meant to recover from a bad setting.
+          safe=$(mktemp -d)
+          mkdir -p "$safe/bin" "$safe/state"
+          printf '#!/bin/sh\ncase "$*" in *--safe-mode*) mode=safe ;; *) mode=normal ;; esac\necho "cage $mode: $*" >> "$TDM_TEST_DIR/calls.txt"\nenv | grep -E "^XKB_DEFAULT" >> "$TDM_TEST_DIR/xkb-$mode.txt" 2>/dev/null || true\nexit 1\n' > "$safe/bin/cage"
+          chmod +x "$safe/bin/cage"
+          printf 'keyboard_layout = us:intl\noutput = HDMI-9\naccessibility = true\n' > "$safe/greeter.conf"
+          PATH="$safe/bin:$PATH" TDM_TEST_DIR=$safe TDM_CAGE=$safe/bin/cage \
+          TDM_CONFIG=$safe/greeter.conf TDM_GREETER=/bin/true TDM_STATE=$safe/state \
+          TDM_FAST_FAIL=0 TDM_FAILS_BEFORE_SAFE=1 TDM_FAILS_BEFORE_SLOW=99 TDM_FAILS_BEFORE_X11=999 \
+          TDM_DELAY=0 TDM_DELAY_SAFE=0 TDM_DELAY_SLOW=0 \
+            timeout 3 ./data/tdm-session 2> "$safe/supervisor.log" || true
+          grep -q 'safe mode' "$safe/supervisor.log"
+          grep -q '^cage normal: -s -m HDMI-9' "$safe/calls.txt"
+          grep -q '^cage safe: -s -m last' "$safe/calls.txt"
+          # The layout was passed once, while the configured output was used...
+          test -s "$safe/xkb-normal.txt"
+          # ...and neither survives into safe mode.
+          ! test -s "$safe/xkb-safe.txt"
+
+      - name: The commands the greeter calls exist (systemd drift)
+        run: scripts/check-commands.sh --strict
+      - name: Package
+        run: scripts/package.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tdm-x86_64-linux
+          path: |
+            dist/tdm-x86_64-linux.tar.gz
+            dist/tdm-x86_64-linux.tar.gz.sha256
+
+  install:
+    needs: build
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["ubuntu:24.04", "debian:trixie", "fedora:latest", "archlinux:latest", "opensuse/tumbleweed"]
+    container: ${{ matrix.image }}
+    steps:
+      - name: curl and tar
+        # Only the tools matter here. A mirror serving stale metadata (zypper
+        # has done that for days) must not fail the job when curl, tar and gzip
+        # are already installed: the package manager's own exit status is only
+        # fatal if a tool is still missing afterwards.
+        run: |
+          if command -v apt-get >/dev/null; then apt-get update -qq && apt-get install -y -qq curl ca-certificates || true; fi
+          if command -v dnf >/dev/null; then dnf install -y -q curl tar gzip findutils || true; fi
+          if command -v pacman >/dev/null; then pacman -Sy --noconfirm --needed curl tar gzip || true; fi
+          if command -v zypper >/dev/null; then zypper --non-interactive install curl tar gzip || true; fi
+          for tool in curl tar gzip; do
+            command -v "$tool" >/dev/null || { echo "$tool is missing and could not be installed"; exit 1; }
+          done
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: tdm-x86_64-linux, path: artifact }
+      - name: Install with the one-line installer
+        run: |
+          # A desktop session exists on any real machine; the installer now
+          # refuses to switch to a login screen that has none.
+          mkdir -p /usr/share/wayland-sessions
+          printf '[Desktop Entry]\nName=CI Desktop\nExec=true\nType=Application\n' > /usr/share/wayland-sessions/ci.desktop
+          TDM_TARBALL=$PWD/artifact/tdm-x86_64-linux.tar.gz bash install.sh --yes
+      - name: Check the install
+        run: |
+          set -x
+          tdm --version
+          LD_BIND_NOW=1 tdm-greeter --version
+          test -x /usr/bin/tomos-dm
+          test -x /usr/bin/tdm-session
+          grep -q tdm-session /etc/greetd/config.toml
+          u=$(sed -n 's/^user *= *"\(.*\)"/\1/p' /etc/greetd/config.toml); id "$u"
+          grep -q "$u" /etc/polkit-1/rules.d/50-tdm-greeter.rules
+          test -f /etc/tdm/greeter.conf && test -f /usr/share/tdm/logo.png
+          test -f /usr/share/backgrounds/tomos/wallpaper-eclipse.png
+          test -d /var/lib/tdm
+          tdm config | grep -q 'theme: Neon'
+          tdm check
+          # the icon font is installed and fontconfig finds it for the bolt icon
+          fc-list ':charset=f0e7' family | tee /dev/stderr | grep -q 'TDM Icons'
+          for cp in $(grep -o '\u{f[0-9a-f]*}' src/bin/greeter.rs | tr -d '\u{}' | sort -u); do
+            fc-list ":charset=$cp" family | grep -q 'TDM Icons' || { echo "icon U+$cp missing from TDM Icons"; exit 1; }
+          done
+      - name: Settings survive a reinstall
+        run: |
+          echo 'title = KEEP ME' >> /etc/tdm/greeter.conf
+          TDM_TARBALL=$PWD/artifact/tdm-x86_64-linux.tar.gz bash install.sh --yes
+          grep -q 'KEEP ME' /etc/tdm/greeter.conf
+      - name: Uninstall
+        run: |
+          set -x
+          bash install.sh --uninstall
+          if [ -e /usr/bin/tdm-greeter ] || [ -e /usr/bin/tdm ]; then echo "TDM still installed"; exit 1; fi
+          if ls /usr/share/tdm/*.before-tdm /usr/bin/*.before-tdm 2>/dev/null | grep .; then echo "backed up our own files"; exit 1; fi
+          grep -q 'KEEP ME' /etc/tdm/greeter.conf   # settings are kept
+          if grep -qs -e tdm-greeter -e tdm-session /etc/greetd/config.toml; then echo "greetd still points at TDM"; exit 1; fi
+
+  upgrade:
+    # An existing install has to gain the new behaviour: the greetd command
+    # must move to the supervisor, and the user's settings must survive.
+    needs: build
+    runs-on: ubuntu-24.04
+    container: ubuntu:24.04
+    steps:
+      - run: apt-get update -qq && apt-get install -y -qq curl ca-certificates
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: tdm-x86_64-linux, path: artifact }
+      - name: Install the previous release the old way
+        env:
+          # Pin the release this upgrade starts from. `latest` becomes this
+          # build the moment it is published, and the job would then compare
+          # 0.2.0 with 0.2.0 instead of testing an upgrade.
+          TDM_RELEASE_URL: https://github.com/${{ github.repository }}/releases/download/v0.1.1
+        run: |
+          mkdir -p /usr/share/wayland-sessions
+          printf '[Desktop Entry]\nName=CI Desktop\nExec=true\nType=Application\n' > /usr/share/wayland-sessions/ci.desktop
+          bash install.sh --yes
+          # 0.1.1 starts the greeter directly, so the new installer must have
+          # kept that command and skipped the supervisor it has no file for.
+          grep -q 'tdm-greeter' /etc/greetd/config.toml
+          if grep -q 'tdm-session' /etc/greetd/config.toml; then echo "0.1.1 already used the supervisor"; exit 1; fi
+          echo 'title = KEEP ME' >> /etc/tdm/greeter.conf
+      - name: Upgrade to this build
+        run: TDM_TARBALL=$PWD/artifact/tdm-x86_64-linux.tar.gz bash install.sh --yes
+      - name: The upgrade is live
+        run: |
+          grep -q tdm-session /etc/greetd/config.toml
+          test -x /usr/bin/tdm-session
+          grep -q 'KEEP ME' /etc/tdm/greeter.conf
+          tdm check | grep -q 'tdm-session (crash supervisor active)'
+          tdm-greeter --check
+      - name: A customised greetd config survives --keep-greetd-config
+        run: |
+          echo '# my own note' >> /etc/greetd/config.toml
+          TDM_TARBALL=$PWD/artifact/tdm-x86_64-linux.tar.gz bash install.sh --yes --keep-greetd-config
+          grep -q '# my own note' /etc/greetd/config.toml
+          grep -q tdm-session /etc/greetd/config.toml
+          test -f /etc/greetd/config.toml.before-tdm-upgrade
+          tdm check | grep -q 'tdm-session (crash supervisor active)'
+
+      - name: tdm migrate is idempotent
+        run: |
+          cp /etc/greetd/config.toml /tmp/greetd-now
+          printf '[default_session]\ncommand = "env GSK_RENDERER=cairo cage -s -m last -- /usr/bin/tdm-greeter"\nuser = "_greetd"\n' > /etc/greetd/config.toml
+          tdm migrate | grep -q 'tdm-session'
+          grep -q '/usr/bin/tdm-session' /etc/greetd/config.toml
+          tdm migrate | grep -q 'nothing to do'
+
+  pam:
+    # The second factor is checked by PAM, not by TDM, so only the real module
+    # can say whether the secret file works — and whether a stale code is
+    # refused. Unit tests pin the format; this pins the behaviour.
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: tdm-x86_64-linux, path: artifact }
+      - name: The real PAM module and pamtester
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libpam-google-authenticator pamtester python3
+          tar -xzf artifact/tdm-x86_64-linux.tar.gz -C artifact
+          artifact/tdm-x86_64-linux/tdm --version
+      - name: The right code signs in, a stale, wrong or reused one does not
+        run: sudo TDM_CLI=$PWD/artifact/tdm-x86_64-linux/tdm scripts/pam-test.sh
+
+  from-source:
+    # Ubuntu 24.04's own Rust is too old, so this also tests the rustup fallback
+    runs-on: ubuntu-24.04
+    container: ubuntu:24.04
+    steps:
+      - run: apt-get update -qq && apt-get install -y -qq curl ca-certificates
+      - uses: actions/checkout@v4
+      - name: Install from source
+        run: |
+          mkdir -p /usr/share/wayland-sessions
+          printf '[Desktop Entry]\nName=CI Desktop\nExec=true\nType=Application\n' > /usr/share/wayland-sessions/ci.desktop
+          TDM_SOURCE_DIR=$PWD bash install.sh --yes --from-source
+      - run: tdm --version && LD_BIND_NOW=1 tdm-greeter --version && tdm check

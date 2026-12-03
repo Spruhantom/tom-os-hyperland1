@@ -1,0 +1,52 @@
+#!/bin/sh
+# tomos-dm — choose the Tom OS login screen.
+#   tomos-dm status     show the active display manager
+#   tomos-dm tdm        TomOS Display Manager (greetd + TDM)
+#   tomos-dm ly         ly terminal display manager (Tom OS default)
+#
+# Based on TDM's own tomos-dm, adapted to this image: ly runs from
+# ly@tty2.service and display-manager.service is a symlink this script owns
+# (ly@.service only aliases autovt@.service), where TDM's copy assumes a plain
+# ly.service. The switch also takes effect immediately, not only at next boot.
+set -e
+
+DM_LINK=/etc/systemd/system/display-manager.service
+LY_UNIT=/usr/lib/systemd/system/ly@tty2.service
+GREETD_UNIT=/usr/lib/systemd/system/greetd.service
+
+point_at() { # point_at UNIT NAME — make UNIT the current login screen
+	ln -sfn "$1" "$DM_LINK"
+	systemctl daemon-reload
+	# Restart the unit by its own name: display-manager.service is only a
+	# symlink this script owns, and restarting the alias does not start a
+	# template instance such as ly@tty2. The unit was stopped above, so this
+	# starts the new login screen and leaves the shell card with a real change.
+	systemctl restart "$2" 2>/dev/null || true
+}
+
+case "${1:-status}" in
+status)
+	printf 'display-manager.service -> %s\n' \
+		"$(readlink -f "$DM_LINK" 2>/dev/null || echo none)"
+	;;
+tdm | greetd)
+	[ "$(id -u)" = 0 ] || exec sudo "$0" "$@"
+	systemctl disable ly@tty2.service 2>/dev/null || true
+	systemctl stop ly@tty2.service 2>/dev/null || true
+	systemctl enable --force greetd.service
+	point_at "$GREETD_UNIT" greetd.service
+	echo "TDM is now the login screen."
+	;;
+ly)
+	[ "$(id -u)" = 0 ] || exec sudo "$0" "$@"
+	systemctl disable greetd.service 2>/dev/null || true
+	systemctl stop greetd.service 2>/dev/null || true
+	systemctl enable --force ly@tty2.service
+	point_at "$LY_UNIT" ly@tty2.service
+	echo "ly is now the login screen."
+	;;
+*)
+	echo "usage: tomos-dm [status|tdm|ly]" >&2
+	exit 2
+	;;
+esac

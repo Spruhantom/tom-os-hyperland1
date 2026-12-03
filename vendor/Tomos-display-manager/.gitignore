@@ -1,0 +1,8 @@
+target/
+dist/
+*.log
+ci.conf
+ci.css
+
+# Python bytecode
+__pycache__/

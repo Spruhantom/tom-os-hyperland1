@@ -1,0 +1,5 @@
+Vendored from https://github.com/Spruhantom/tomos-tdm1
+commit f80a07b55e53a4324b1b724a51bfc25ee27399be (main, 0.2.1)
+Source: git archive HEAD, no .git and no local patches.
+The Tom OS image builds it in build/20-customize.sh and installs its data/
+files (tdm-session, tomos-dm, greetd/greeter config, icon font, wallpaper).

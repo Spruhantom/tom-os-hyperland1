@@ -1,0 +1,81 @@
+#!/bin/sh
+# tomos-tdm-settings — root helper for the login-screen card in the shell.
+#   tomos-tdm-settings theme neon|dark|light|high-contrast
+#   tomos-tdm-settings background PATH|default
+#   tomos-tdm-settings 2fa-pam on|off
+#
+# The shell runs this through pkexec (its polkit agent asks for the password),
+# so it only ever edits /etc/tdm/greeter.conf and the greetd PAM stack. Values
+# are validated here rather than in QML.
+set -e
+
+CONF=/etc/tdm/greeter.conf
+PAM=/etc/pam.d/greetd
+DEFAULT_BG=/usr/share/backgrounds/tomos/wallpaper-eclipse.png
+
+usage() {
+	echo "usage: tomos-tdm-settings theme <neon|dark|light|high-contrast> | background <path|default> | 2fa-pam <on|off>" >&2
+	exit 2
+}
+
+[ -f "$CONF" ] || { echo "no $CONF" >&2; exit 1; }
+
+set_key() { # set_key KEY VALUE
+	# The value goes straight into a sed replacement, so its metacharacters
+	# have to be escaped: a background filename may legally contain '&' or '|'.
+	esc=$(printf '%s' "$2" | sed 's/[\\&|]/\\&/g')
+	if grep -qE "^[[:space:]]*$1[[:space:]]*=" "$CONF"; then
+		sed -i -E "s|^[[:space:]]*$1[[:space:]]*=.*|$1 = $esc|" "$CONF"
+	else
+		printf '%s = %s\n' "$1" "$2" >>"$CONF"
+	fi
+}
+
+case "${1:-}" in
+theme)
+	case "${2:-}" in
+	neon | dark | light | high-contrast) set_key theme "$2" ;;
+	*) usage ;;
+	esac
+	;;
+background)
+	bg="${2:-}"
+	[ "$bg" = default ] && bg="$DEFAULT_BG"
+	# A control character (a newline above all) would write extra keys into the
+	# greeter's config through the line added below.
+	case "$bg" in *[[:cntrl:]]*) usage ;; esac
+	case "$bg" in /*) ;; *) usage ;; esac
+	[ -f "$bg" ] && [ -r "$bg" ] || { echo "not a readable file: $bg" >&2; exit 1; }
+	set_key background "$bg"
+	;;
+2fa-pam)
+	case "${2:-}" in
+	on)
+		[ -f "$PAM" ] || { echo "no $PAM" >&2; exit 1; }
+		# Anchor on an auth line: a comment that mentions the module must not
+		# count as already wired up.
+		grep -qE '^[[:space:]]*auth[[:space:]].*pam_google_authenticator\.so' "$PAM" && exit 0
+		# The module must sit below the password prompt, or the password would
+		# be answered to the code prompt (see TDM's docs/TWO-FACTOR.md). The
+		# image spells the stack out with @include common-auth; the login
+		# include is the fallback for a stock greetd file. Appending at the end
+		# would still work for PAM but leaves the line below the session lines,
+		# where neither the user nor `tdm 2fa status` can see the order.
+		line='auth required pam_google_authenticator.so nullok'
+		if grep -q '^@include common-auth' "$PAM"; then
+			sed -i "/^@include common-auth/a $line" "$PAM"
+		elif grep -q '^@include login' "$PAM"; then
+			sed -i "/^@include login/a $line" "$PAM"
+		else
+			printf '%s\n' "$line" >>"$PAM"
+		fi
+		;;
+	off)
+		[ -f "$PAM" ] || exit 0
+		sed -i -E '/^[[:space:]]*auth[[:space:]].*pam_google_authenticator\.so/d' "$PAM"
+		;;
+	*) usage ;;
+	esac
+	;;
+*) usage ;;
+esac
