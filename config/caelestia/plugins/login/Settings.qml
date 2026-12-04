@@ -196,28 +196,31 @@ ConnectedRect {
         // be a whole settings entry, so it brings its own card background and a
         // fixed-width field. Nested in this card the field was too narrow for a
         // path and the placeholder spilled past the card's right edge.
-        StyledTextField {
-            id: backgroundField
-
+        ColumnLayout {
             visible: root.tdmActive
             Layout.fillWidth: true
-            placeholderText: Tr.tr("Background image")
-            text: root.background
-            verticalPadding: Tokens.padding.small
-            // Track every keystroke: clicking Apply takes the focus away from the
-            // field, so waiting for editingFinished would apply the old path.
-            onTextEdited: root.backgroundDraft = text
-        }
+            spacing: Tokens.spacing.extraSmall / 2
 
-        // The hint wraps: a single long line in the field's supportingText slot
-        // is not wrapped by the field and ran past the card's right edge.
-        StyledText {
-            Layout.fillWidth: true
-            wrapMode: Text.WordWrap
-            visible: root.tdmActive
-            color: Colours.palette.m3outlineVariant
-            font: Tokens.font.label.small
-            text: Tr.tr("A path under /usr/share/backgrounds, for example /usr/share/backgrounds/tomos/wallpaper-eclipse.png")
+            StyledTextField {
+                id: backgroundField
+
+                Layout.fillWidth: true
+                placeholderText: Tr.tr("Background image")
+                text: root.background
+                // Track every keystroke: clicking Apply takes the focus away from
+                // the field, so waiting for editingFinished would apply the old path.
+                onTextEdited: root.backgroundDraft = text
+            }
+
+            // The hint wraps: a single long line in the field's supportingText
+            // slot is not wrapped by the field and ran past the card's edge.
+            StyledText {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                color: Colours.palette.m3outlineVariant
+                font: Tokens.font.body.small
+                text: Tr.tr("For example /usr/share/backgrounds/tomos/wallpaper-eclipse.png")
+            }
         }
 
         RowLayout {
