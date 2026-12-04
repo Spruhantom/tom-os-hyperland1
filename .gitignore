@@ -12,6 +12,11 @@
 # Freebuff Desktop metadata (see .freebuff/.gitignore)
 /.freebuff/
 
+# frames captured while exercising the login card in QEMU; only the one the
+# card's commit refers to is kept, the rest are working shots
+/screenshots/*
+!/screenshots/tdm-settings-v2.png
+
 # vendored shell sources: built by build/20-customize.sh, too big for the repo
 /vendor/caelestia-shell/
 /vendor/quickshell/
