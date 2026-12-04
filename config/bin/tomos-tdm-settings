@@ -2,6 +2,10 @@
 # tomos-tdm-settings — root helper for the login-screen card in the shell.
 #   tomos-tdm-settings theme neon|dark|light|high-contrast
 #   tomos-tdm-settings background PATH|default
+#   tomos-tdm-settings accessibility on|off
+#   tomos-tdm-settings scale auto|FACTOR
+#   tomos-tdm-settings keyboard-layout LAYOUT|default
+#   tomos-tdm-settings blank-after SECONDS
 #   tomos-tdm-settings 2fa-pam on|off
 #
 # The shell runs this through pkexec (its polkit agent asks for the password),
@@ -14,11 +18,14 @@ PAM=/etc/pam.d/greetd
 DEFAULT_BG=/usr/share/backgrounds/tomos/wallpaper-eclipse.png
 
 usage() {
-	echo "usage: tomos-tdm-settings theme <neon|dark|light|high-contrast> | background <path|default> | 2fa-pam <on|off>" >&2
+	echo "usage: tomos-tdm-settings theme <neon|dark|light|high-contrast> | background <path|default> | accessibility <on|off> | scale <auto|0.75-3> | keyboard-layout <layout|default> | blank-after <seconds> | 2fa-pam <on|off>" >&2
 	exit 2
 }
 
 [ -f "$CONF" ] || { echo "no $CONF" >&2; exit 1; }
+# Every subcommand takes exactly one value; anything else is a caller bug, not
+# something to guess at.
+[ "$#" -le 2 ] || usage
 
 set_key() { # set_key KEY VALUE
 	# The value goes straight into a sed replacement, so its metacharacters
@@ -29,6 +36,10 @@ set_key() { # set_key KEY VALUE
 	else
 		printf '%s = %s\n' "$1" "$2" >>"$CONF"
 	fi
+}
+
+del_key() { # del_key KEY — drop the line so the greeter's own default applies
+	sed -i -E "/^[[:space:]]*$1[[:space:]]*=/d" "$CONF"
 }
 
 case "${1:-}" in
@@ -47,6 +58,39 @@ background)
 	case "$bg" in /*) ;; *) usage ;; esac
 	[ -f "$bg" ] && [ -r "$bg" ] || { echo "not a readable file: $bg" >&2; exit 1; }
 	set_key background "$bg"
+	;;
+accessibility)
+	case "${2:-}" in
+	on | true) set_key accessibility true ;;
+	off | false) set_key accessibility false ;;
+	*) usage ;;
+	esac
+	;;
+scale)
+	# TDM clamps to 0.75-3 and treats anything else as auto; refuse it here so
+	# the card never writes a value the greeter would silently ignore.
+	s="${2:-}"
+	if [ "$s" != auto ]; then
+		printf '%s' "$s" | grep -qE '^[0-9]+(\.[0-9]+)?$' || usage
+		awk -v s="$s" 'BEGIN { exit !(s >= 0.75 && s <= 3) }' || usage
+	fi
+	set_key scale "$s"
+	;;
+keyboard-layout | keyboard_layout)
+	l="${2:-}"
+	if [ "$l" = default ]; then
+		del_key keyboard_layout
+		exit 0
+	fi
+	# `us`, `us:intl`, `ru,us` — the shapes TDM's own parser accepts.
+	printf '%s' "$l" | grep -qE '^[A-Za-z0-9_+-]+(:[A-Za-z0-9_+-]+)?(,[A-Za-z0-9_+-]+(:[A-Za-z0-9_+-]+)?)*$' || usage
+	set_key keyboard_layout "$l"
+	;;
+blank-after | blank_after)
+	b="${2:-}"
+	printf '%s' "$b" | grep -qE '^[0-9]+$' || usage
+	awk -v b="$b" 'BEGIN { exit !(b <= 86400) }' || usage
+	set_key blank_after "$b"
 	;;
 2fa-pam)
 	case "${2:-}" in

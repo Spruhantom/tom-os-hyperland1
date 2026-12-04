@@ -134,8 +134,10 @@ rfkill
 # user with adduser --home, which chowns a uid that does not exist in the
 # unprivileged build namespace, so it needs the shim in that stage.
 # The PAM module behind TDM's two-factor sign-in ships in the image so the
-# login-screen card can turn it on without a network.
+# login-screen card can turn it on without a network; qrencode draws the
+# otpauth QR it shows once an account is enrolled.
 libpam-google-authenticator
+qrencode
 
 # --- gtk apps ---------------------------------------------------------------
 # the GTK4 installer and word editor; the login screen is ly, built in 20-customize

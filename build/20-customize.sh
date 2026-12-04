@@ -536,8 +536,13 @@ install -Dm755 "$ROOTFS/tmp/tdm-src/target/release/tdm-greeter" "$ROOTFS/usr/bin
 install -Dm755 "$HERE/vendor/Tomos-display-manager/data/tdm-session" "$ROOTFS/usr/bin/tdm-session"
 # the switcher is TDM's own, adapted here for ly@tty2 and display-manager.service
 install -Dm755 "$HERE/config/bin/tomos-dm" "$ROOTFS/usr/bin/tomos-dm"
-# the login card's root helper: greeter theme, background and the 2FA PAM line
+# the login card's root helper: greeter appearance, display and the 2FA PAM line
 install -Dm755 "$HERE/config/bin/tomos-tdm-settings" "$ROOTFS/usr/bin/tomos-tdm-settings"
+# the card turns the otpauth line into a QR code; without the binary it still
+# shows the line, so a missing package is a warning rather than a failed build
+if ! in_rootfs "DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends qrencode"; then
+	warn "qrencode missing: the login card will show the 2FA secret without a QR code"
+fi
 install -Dm644 "$HERE/vendor/Tomos-display-manager/data/logo.png" "$ROOTFS/usr/share/tdm/logo.png"
 install -Dm644 "$HERE/vendor/Tomos-display-manager/data/fonts/TDMIcons.otf" \
 	"$ROOTFS/usr/share/fonts/tdm/TDMIcons.otf"
