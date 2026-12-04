@@ -45,6 +45,14 @@ ConnectedRect {
     readonly property bool tdmActive: current === "tdm"
     readonly property var themes: ["neon", "dark", "light", "high-contrast"]
 
+    // A text field scrolls itself so the cursor stays visible, and a path is
+    // wider than this card: left alone it shows the end of the path with the
+    // start cut off. Put the cursor back at the start whenever the file changes.
+    onBackgroundChanged: {
+        backgroundField.text = root.background;
+        backgroundField.cursorPosition = 0;
+    }
+
     function apply(text: string): void {
         const link = text.trim();
         current = link.includes("greetd") ? "tdm" : (link.includes("ly@") || link.includes("ly.service")) ? "ly" : "";
@@ -184,14 +192,32 @@ ConnectedRect {
             }
         }
 
-        TextFieldRow {
+        // A plain StyledTextField rather than TextFieldRow: that row is built to
+        // be a whole settings entry, so it brings its own card background and a
+        // fixed-width field. Nested in this card the field was too narrow for a
+        // path and the placeholder spilled past the card's right edge.
+        StyledTextField {
+            id: backgroundField
+
             visible: root.tdmActive
-            label: Tr.tr("Background image")
-            value: root.background
-            placeholderText: "/usr/share/backgrounds/tomos/wallpaper-eclipse.png"
+            Layout.fillWidth: true
+            placeholderText: Tr.tr("Background image")
+            text: root.background
+            verticalPadding: Tokens.padding.small
             // Track every keystroke: clicking Apply takes the focus away from the
             // field, so waiting for editingFinished would apply the old path.
-            onValueEdited: value => root.backgroundDraft = value
+            onTextEdited: root.backgroundDraft = text
+        }
+
+        // The hint wraps: a single long line in the field's supportingText slot
+        // is not wrapped by the field and ran past the card's right edge.
+        StyledText {
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
+            visible: root.tdmActive
+            color: Colours.palette.m3outlineVariant
+            font: Tokens.font.label.small
+            text: Tr.tr("A path under /usr/share/backgrounds, for example /usr/share/backgrounds/tomos/wallpaper-eclipse.png")
         }
 
         RowLayout {
