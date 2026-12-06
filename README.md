@@ -10,6 +10,28 @@ tomos 1.0 (neon)  ·  hyprland  ·  live + installer  ·  amd64  ·  1.2 GB
 
 Artifact: `out/tomos-1.0-neon-amd64.iso` (+ `.sha256`).
 
+## Tom OS 26.10 release download
+
+The published **v26.10** release instructions point to the repository's `main/download/` directory. The three Git LFS ISO parts and both checksum manifests are published there. Download all three parts as Git LFS raw files, then join them in order and verify the resulting image:
+
+```sh
+cat download/tomos-26.10-amd64.iso.part1 download/tomos-26.10-amd64.iso.part2 download/tomos-26.10-amd64.iso.part3 > tomos-26.10-amd64.iso
+sha256sum -c download/tomos-26.10-amd64.iso.sha256
+```
+
+On Windows PowerShell, use binary concatenation (not text concatenation):
+
+```powershell
+$parts = @('download/tomos-26.10-amd64.iso.part1', 'download/tomos-26.10-amd64.iso.part2', 'download/tomos-26.10-amd64.iso.part3')
+$out = [IO.File]::Create('tomos-26.10-amd64.iso')
+try { foreach ($part in $parts) { $input = [IO.File]::OpenRead($part); try { $input.CopyTo($out) } finally { $input.Dispose() } } } finally { $out.Dispose() }
+(Get-FileHash -Algorithm SHA256 'tomos-26.10-amd64.iso').Hash.ToLower()
+```
+
+Expected ISO SHA-256: `51ce25324e256481823bc3a957e3d74f06dc9c4bc6c16baea3e3c6ab97862b4f`.
+
+The payload files are Git LFS pointers; use Git LFS or GitHub's **Download raw file** action to retrieve the actual binary parts. See [download/README.md](download/README.md) for details.
+
 ## Build from source
 
 On an Ubuntu/Debian host (`sudo apt install git curl python3 zstd patch perl
